@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- Elering TSO API strictly requires HTTPS TLS -->
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="true">elering.ee</domain>
+    </domain-config>
+    <!-- Cleartext HTTP permitted only for user-entered RFC1918 / .local LAN devices;
+         LanTelemetryBridge strictly blocks all public hosts & IPs in Kotlin before any socket opens. -->
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

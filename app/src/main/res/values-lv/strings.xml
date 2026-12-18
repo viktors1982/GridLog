@@ -1,0 +1,168 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">GridLog</string>
+    <string name="widget_name">GridLog Enerģija un Spot</string>
+    <string name="widget_description">Aktuālā 15 min Baltijas biržas cena, lētākais slodzes logs un mēneša komunālie.</string>
+
+    <!-- Navigation Tabs -->
+    <string name="nav_spot">Birža</string>
+    <string name="nav_meters">Skaitītāji</string>
+    <string name="nav_solar">Saule PV</string>
+    <string name="nav_heat">Siltums</string>
+    <string name="nav_settings">LAN / Iest.</string>
+
+    <!-- Theme & Language -->
+    <string name="theme_oled">OLED Melns</string>
+    <string name="theme_dark">Tumšs</string>
+    <string name="theme_light">Gaišs</string>
+    <string name="theme_system">Sistēmas</string>
+    <string name="lang_system">Sistēmas</string>
+    <string name="lang_en">English</string>
+    <string name="lang_lv">Latviešu</string>
+
+    <!-- Meter Types -->
+    <string name="meter_type_elec_import">Elektrība (Imports)</string>
+    <string name="meter_type_elec_day">Elektrība Diena (T1)</string>
+    <string name="meter_type_elec_night">Elektrība Nakts (T2)</string>
+    <string name="meter_type_solar_export">Saules PV Eksports</string>
+    <string name="meter_type_cold_water">Aukstais ūdens</string>
+    <string name="meter_type_hot_water">Karstais ūdens</string>
+    <string name="meter_type_gas">Dabasgāze</string>
+    <string name="meter_type_hp_thermal">Siltumsūkņa siltums</string>
+
+    <!-- Heating Fuel Types -->
+    <string name="fuel_heat_pump">Siltumsūknis</string>
+    <string name="fuel_district">Centrālapkure</string>
+    <string name="fuel_gas">Dabasgāze</string>
+    <string name="fuel_direct_elec">Tiešā elektrība</string>
+
+    <!-- Spot & Window Tab -->
+    <string name="spot_title">15 min Biržas un Logu Optimizētājs</string>
+    <string name="spot_subtitle">Baltijas/ES SDAC MTU · PVN + Sadales tīkls</string>
+    <string name="spot_current_label">PAŠREIZĒJAIS KOPĒJAIS TARIFS</string>
+    <string name="spot_negative_badge">NEGATĪVA BIRŽAS CENA!</string>
+    <string name="spot_no_data">Nav ielādētu biržas cenu intervālu.</string>
+    <string name="spot_window_section">Lētākais nepārtrauktais slodzes logs</string>
+    <string name="spot_preset_ev">EV 4h · 7.4 kW</string>
+    <string name="spot_preset_dish">Trauki 2h · 1.8 kW</string>
+    <string name="spot_preset_boiler">Boileris 1.5h · 2.0 kW</string>
+    <string name="spot_preset_hp">SS 3h · 2.5 kW</string>
+    <string name="spot_duration_fmt">Ilgums: %1$s</string>
+    <string name="spot_load_fmt">Slodzes jauda: %1$.1f kW</string>
+    <string name="spot_best_window_title">Labākais logs</string>
+    <string name="spot_run_now_vs">pret ieslēgšanu tagad</string>
+    <string name="spot_chart_section">96 intervālu 15 min biržas līkne (ct/kWh)</string>
+    <string name="spot_chart_legend">Oranžs = Lētākais logs · Zaļš = Negatīvs spot · Sarkans = Pīķis</string>
+    <string name="spot_fetch_elering">Ielādēt no Elering</string>
+    <string name="spot_import_csv">Importēt CSV</string>
+    <string name="spot_load_sim">96 interv. simulācija</string>
+    <string name="spot_share_card">Dalīties ar 1080×1350 Enerģijas karti PNG</string>
+    <string name="spot_elering_optin_needed">Elering API ir IZSLĒGTS (bezsaiste). Ieslēdz to sadaļā LAN / Iest.</string>
+    <string name="spot_elering_ok">Ielādēti %1$d intervāli (%2$dm MTU) no Elering (%3$s)</string>
+    <string name="spot_csv_ok">Importēti %1$d biržas intervāli (%2$dm MTU) no CSV</string>
+    <string name="spot_sim_ok">Ielādēti %1$d simulēti 15 min Baltijas biržas intervāli</string>
+
+    <!-- Meters & Leaks Tab -->
+    <string name="meters_title">Skaitītāji un Noplūžu Sargs</string>
+    <string name="meters_subtitle">Apgrieziens · Maiņas nepārtrauktība · SHA-256 strīdi</string>
+    <string name="meters_add_meter">Pievienot skaitītāju</string>
+    <string name="meters_add_reading">Ievadīt rādījumu</string>
+    <string name="meters_leak_section">Klusās noplūdes un gaidīšanas pīķu brīdinājumi</string>
+    <string name="meters_monthly_section">Mēneša komunālo izmaksu un kWh tendence</string>
+    <string name="meters_list_section">Aktīvie īpašuma skaitītāji</string>
+    <string name="meters_empty">Vēl nav skaitītāju. Pievieno skaitītāju vai ielādē 6 mēnešu Baltijas mājas Demo iestatījumos.</string>
+    <string name="meters_dispute_md">SHA-256 Strīds MD</string>
+    <string name="meters_dispute_csv">Audita CSV</string>
+    <string name="meters_export_ledgerlog">Eksportēt uz LedgerLog CSV</string>
+    <string name="meters_swap_toggle">Fiziska skaitītāja maiņa (Swap)</string>
+    <string name="meters_old_final">Vecā skaitītāja gala rādījums</string>
+    <string name="meters_new_initial">Jaunā skaitītāja sākuma rādījums</string>
+    <string name="meters_new_serial">Jaunā skaitītāja sērijas nr. (neoblig.)</string>
+    <string name="meters_attach_photo">Pievienot ciparnīcas foto pierādījumu</string>
+    <string name="meters_photo_attached">Foto pierādījums pievienots</string>
+    <string name="meters_fat_finger_title">Pārrakstīšanās lēciena sargs</string>
+    <string name="meters_fat_finger_body">Šis rādījums nozīmē %1$.1f× virs vidējā dienas patēriņa (delta %2$.2f %3$s). Vai apstiprini?</string>
+    <string name="meters_decrease_body">Rādījums ir mazāks par iepriekšējo digitālam skaitītājam bez atzīmētas maiņas. Vai saglabāt?</string>
+    <string name="meters_confirm_save">Saglabāt rādījumu tik un tā</string>
+    <string name="meters_save">Saglabāt</string>
+    <string name="meters_cancel">Atcelt</string>
+    <string name="meters_field_property">Īpašuma nosaukums</string>
+    <string name="meters_field_name">Skaitītāja nosaukums</string>
+    <string name="meters_field_serial">Sērijas numurs</string>
+    <string name="meters_field_dial_digits">Ciparnīcas cipari (0 = digitāls)</string>
+    <string name="meters_field_unit_price">Vienības tarifs (€/vien.)</string>
+    <string name="meters_field_fixed_fee">Fiksētā mēneša maksa (€)</string>
+    <string name="meters_field_value">Skaitītāja rādījums</string>
+    <string name="meters_field_notes">Piezīmes</string>
+
+    <!-- Solar PV Tab -->
+    <string name="solar_title">Skaidru debesu Saules PV laboratorija</string>
+    <string name="solar_subtitle">GTI fizika · Sniega/ēnojuma sargs · Pašpatēriņš</string>
+    <string name="solar_kpi_today">Šodien skaidrās deb.</string>
+    <string name="solar_kpi_annual">Gada skaidrās deb.</string>
+    <string name="solar_kpi_self_cons">Pašpatēriņš</string>
+    <string name="solar_kpi_value">Saules ietaupījums</string>
+    <string name="solar_monthly_chart">12 mēnešu skaidro debesu pret reālo PV (kWh)</string>
+    <string name="solar_hourly_chart">Šodienas stundu skaidro debesu jauda (kW)</string>
+    <string name="solar_array_config">Paneļu ģeometrija (Rīga pēc noklusējuma)</string>
+    <string name="solar_save_config">Saglabāt PV parametrus</string>
+    <string name="solar_diag_title">Veiktspēja pret skaidru debesu aploksni</string>
+    <string name="solar_diag_nodata">Ievadi Saules PV eksporta skaitītāja rādījumus, lai salīdzinātu ar fizikas modeli.</string>
+    <string name="solar_diag_healthy">Teicama izstrāde (%.0f%% no teorētiskā maksimuma).</string>
+    <string name="solar_diag_cloudy">Normāls Baltijas mākoņainības koeficients (%.0f%% no skaidrām debesīm).</string>
+    <string name="solar_diag_shading">Iespējams ēnojums, netīrumi vai invertora ierobežojums (%.0f%%).</string>
+    <string name="solar_diag_snow">Brīdinājums: Krass kritums (%.0f%%) — pārbaudi sniegu uz paneļiem vai invertoru!</string>
+
+    <!-- Heat & COP Tab -->
+    <string name="heat_title">Apkures grāddienu (HDD) un SCOP laboratorija</string>
+    <string name="heat_subtitle">Siltumsūknis pret Gāzi, Centrālapkuri un Tiešo elektrību</string>
+    <string name="heat_kpi_scop">Sezonas SCOP</string>
+    <string name="heat_kpi_hdd">Kopā HDD</string>
+    <string name="heat_kpi_intensity">Siltums / HDD</string>
+    <string name="heat_kpi_savings">SS ietaupījums pret gāzi</string>
+    <string name="heat_fuel_chart">Efektīvā siltuma cena (ct / kWh_th)</string>
+    <string name="heat_cop_chart">Reģistrētais COP pret āra temperatūru (°C)</string>
+    <string name="heat_log_add">Pievienot apkures periodu</string>
+    <string name="heat_logs_section">Apkures un COP periodi</string>
+    <string name="heat_logs_empty">Vēl nav apkures ierakstu. Pievieno periodu vai ielādē Baltijas mājas Demo.</string>
+    <string name="heat_tariffs_section">Kurināmā tarifi un HDD bāzes temperatūra</string>
+    <string name="heat_save_tariffs">Saglabāt tarifus</string>
+    <string name="heat_field_days">Perioda dienas</string>
+    <string name="heat_field_temp">Vidējā āra temp. (°C)</string>
+    <string name="heat_field_elec">Elektrības patēriņš (kWh)</string>
+    <string name="heat_field_thermal">Saražotais siltums (kWh_th)</string>
+
+    <!-- LAN & Settings Tab -->
+    <string name="settings_title">LAN Tilts un Privātuma Iestatījumi</string>
+    <string name="settings_subtitle">Bezsaiste vispirms · Brīvprātīgs tīkls · 0 telemetrijas</string>
+    <string name="settings_privacy_section">Brīvprātīgas tīkla atļaujas (pēc noklusējuma IZSL.)</string>
+    <string name="settings_elering_toggle">Bezatslēgas Elering Spot API (LV/LT/EE/FI)</string>
+    <string name="settings_elering_desc">Tikai HTTPS uz dashboard.elering.ee. Bez API atslēgām un izsekošanas.</string>
+    <string name="settings_lan_toggle">Lokālais LAN Telemetrijas Tilts (TIKAI RFC1918 / .local)</string>
+    <string name="settings_lan_desc">Stingri bloķē publiskos interneta hostus, localhost un DNS pāradresāciju.</string>
+    <string name="settings_lan_section">Shelly Gen2/3 un Home Assistant LAN Tilts</string>
+    <string name="settings_lan_poll">Nolasīt lokālo ierīci</string>
+    <string name="settings_lan_test_offline">Testēt bezsaistes parseri</string>
+    <string name="settings_lan_save">Saglabāt LAN iestatījumus</string>
+    <string name="settings_lan_log_meter">Saglabāt kWh elektrības skaitītājā</string>
+    <string name="settings_tariff_section">Biržas tarifa PVN un tīkla parametri</string>
+    <string name="settings_vat_neg_toggle">Piemērot PVN negatīvai biržas cenai (neto bāze)</string>
+    <string name="settings_save_tariff">Saglabāt tarifus</string>
+    <string name="settings_synergy_section">LedgerLog sinerģija un Lokālie Tasker signāli</string>
+    <string name="settings_broadcast_toggle">Lokālie Tasker / HA Companion paziņojumi</string>
+    <string name="settings_broadcast_desc">100% lokāli Android intent signāli lētajos/negatīvajos logos (0 interneta).</string>
+    <string name="settings_broadcast_test">Nosūtīt lokālu testa signālu</string>
+    <string name="settings_broadcast_sent">Lokālais automatizācijas signāls nosūtīts!</string>
+    <string name="settings_demo_section">6 mēnešu Baltijas mājas Demo dati</string>
+    <string name="settings_demo_load">Ielādēt Rīgas Demo māju</string>
+    <string name="settings_demo_clear">Dzēst visus datus</string>
+    <string name="settings_demo_loaded">Ielādēti 6 mēnešu Rīgas Demo dati (ar skaitītāja maiņu, noplūdes brīdinājumu, 96 interv. spot un SCOP)!</string>
+    <string name="settings_clear_confirm_title">Dzēst visus GridLog datus?</string>
+    <string name="settings_clear_confirm_body">Tiks neatgriezeniski dzēsti visi skaitītāji, rādījumi, biržas cenas un apkures žurnāli šajā ierīcē.</string>
+    <string name="settings_appearance_section">Izskats, Valoda un LogHub</string>
+    <string name="settings_theme_label">Tēma</string>
+    <string name="settings_lang_label">Valoda</string>
+    <string name="settings_loghub_check">Pārbaudīt atjauninājumus ar LogHub</string>
+    <string name="settings_loghub_missing">LogHub nav uzstādīts šajā ierīcē.</string>
+    <string name="settings_saved_msg">Saglabāts!</string>
+</resources>

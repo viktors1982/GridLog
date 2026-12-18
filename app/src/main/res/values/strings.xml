@@ -1,0 +1,168 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">GridLog</string>
+    <string name="widget_name">GridLog Energy &amp; Spot</string>
+    <string name="widget_description">Live 15-min Baltic spot tariff, cheapest load window, and monthly utility total.</string>
+
+    <!-- Navigation Tabs -->
+    <string name="nav_spot">Spot</string>
+    <string name="nav_meters">Meters</string>
+    <string name="nav_solar">Solar PV</string>
+    <string name="nav_heat">Heat &amp; COP</string>
+    <string name="nav_settings">LAN &amp; Set</string>
+
+    <!-- Theme & Language -->
+    <string name="theme_oled">OLED Black</string>
+    <string name="theme_dark">Dark</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_system">System</string>
+    <string name="lang_system">System</string>
+    <string name="lang_en">English</string>
+    <string name="lang_lv">Latviešu</string>
+
+    <!-- Meter Types -->
+    <string name="meter_type_elec_import">Electricity Import</string>
+    <string name="meter_type_elec_day">Electricity Day (T1)</string>
+    <string name="meter_type_elec_night">Electricity Night (T2)</string>
+    <string name="meter_type_solar_export">Solar PV Export</string>
+    <string name="meter_type_cold_water">Cold Water</string>
+    <string name="meter_type_hot_water">Hot Water</string>
+    <string name="meter_type_gas">Natural Gas</string>
+    <string name="meter_type_hp_thermal">Heat-Pump Thermal</string>
+
+    <!-- Heating Fuel Types -->
+    <string name="fuel_heat_pump">Heat Pump</string>
+    <string name="fuel_district">District Heating</string>
+    <string name="fuel_gas">Natural Gas</string>
+    <string name="fuel_direct_elec">Direct Electric</string>
+
+    <!-- Spot & Window Tab -->
+    <string name="spot_title">15-Min Spot &amp; Window Optimizer</string>
+    <string name="spot_subtitle">Baltic/EU SDAC MTU · VAT + Grid Breakdown</string>
+    <string name="spot_current_label">CURRENT TOTAL TARIFF</string>
+    <string name="spot_negative_badge">NEGATIVE SPOT PRICE!</string>
+    <string name="spot_no_data">No spot slots loaded yet.</string>
+    <string name="spot_window_section">Cheapest Contiguous Load Window</string>
+    <string name="spot_preset_ev">EV 4h · 7.4 kW</string>
+    <string name="spot_preset_dish">Dish 2h · 1.8 kW</string>
+    <string name="spot_preset_boiler">Boiler 1.5h · 2.0 kW</string>
+    <string name="spot_preset_hp">HP 3h · 2.5 kW</string>
+    <string name="spot_duration_fmt">Duration: %1$s</string>
+    <string name="spot_load_fmt">Load Power: %1$.1f kW</string>
+    <string name="spot_best_window_title">Optimal Window</string>
+    <string name="spot_run_now_vs">vs Run Now</string>
+    <string name="spot_chart_section">96-Slot 15-Min Spot Curve (ct/kWh)</string>
+    <string name="spot_chart_legend">Orange = Best Window · Green = Negative Spot · Red = Peak</string>
+    <string name="spot_fetch_elering">Fetch Live Elering</string>
+    <string name="spot_import_csv">Import CSV</string>
+    <string name="spot_load_sim">Load 96-Slot Sim</string>
+    <string name="spot_share_card">Share 1080×1350 Energy Card PNG</string>
+    <string name="spot_elering_optin_needed">Elering API is OFF (Offline-First). Enable it in LAN &amp; Set tab.</string>
+    <string name="spot_elering_ok">Loaded %1$d slots (%2$dm MTU) from Elering (%3$s)</string>
+    <string name="spot_csv_ok">Imported %1$d spot slots (%2$dm MTU) from CSV</string>
+    <string name="spot_sim_ok">Loaded %1$d simulated 15-min Baltic spot slots</string>
+
+    <!-- Meters & Leaks Tab -->
+    <string name="meters_title">Utility Meters &amp; Leak Guard</string>
+    <string name="meters_subtitle">Rollover · Meter-Swap Continuity · SHA-256 Disputes</string>
+    <string name="meters_add_meter">Add Meter</string>
+    <string name="meters_add_reading">Log Reading</string>
+    <string name="meters_leak_section">Silent Leak &amp; Standby Spike Alerts</string>
+    <string name="meters_monthly_section">Monthly Utility Cost &amp; kWh Trend</string>
+    <string name="meters_list_section">Active Property Meters</string>
+    <string name="meters_empty">No meters yet. Add a meter or load the 6-Month Baltic Home Demo in Settings.</string>
+    <string name="meters_dispute_md">SHA-256 Dispute MD</string>
+    <string name="meters_dispute_csv">Audit CSV</string>
+    <string name="meters_export_ledgerlog">Export LedgerLog CSV</string>
+    <string name="meters_swap_toggle">Physical Meter Replacement (Swap)</string>
+    <string name="meters_old_final">Old Meter Final Reading</string>
+    <string name="meters_new_initial">New Meter Initial Reading</string>
+    <string name="meters_new_serial">New Meter Serial (optional)</string>
+    <string name="meters_attach_photo">Attach Dial Photo Proof</string>
+    <string name="meters_photo_attached">Photo Proof Attached</string>
+    <string name="meters_fat_finger_title">Fat-Finger Jump Guard</string>
+    <string name="meters_fat_finger_body">This reading implies %1$.1f× your rolling daily average (delta %2$.2f %3$s). Confirm if genuine.</string>
+    <string name="meters_decrease_body">Reading is lower than previous on a non-wrapping meter without Meter Swap enabled. Confirm anyway?</string>
+    <string name="meters_confirm_save">Save Reading Anyway</string>
+    <string name="meters_save">Save</string>
+    <string name="meters_cancel">Cancel</string>
+    <string name="meters_field_property">Property Name</string>
+    <string name="meters_field_name">Meter Name</string>
+    <string name="meters_field_serial">Serial Number</string>
+    <string name="meters_field_dial_digits">Dial Digits (0 = Digital)</string>
+    <string name="meters_field_unit_price">Unit Tariff (€/unit)</string>
+    <string name="meters_field_fixed_fee">Fixed Monthly Fee (€)</string>
+    <string name="meters_field_value">Meter Reading Value</string>
+    <string name="meters_field_notes">Notes</string>
+
+    <!-- Solar PV Tab -->
+    <string name="solar_title">Clear-Sky Solar PV Lab</string>
+    <string name="solar_subtitle">GTI Physics · Snow/Shading Guard · Self-Consumption</string>
+    <string name="solar_kpi_today">Today Clear-Sky</string>
+    <string name="solar_kpi_annual">Annual Clear-Sky</string>
+    <string name="solar_kpi_self_cons">Self-Consumption</string>
+    <string name="solar_kpi_value">Solar Value</string>
+    <string name="solar_monthly_chart">12-Month Clear-Sky vs Logged PV (kWh)</string>
+    <string name="solar_hourly_chart">Today Hourly Clear-Sky Power (kW)</string>
+    <string name="solar_array_config">Array Geometry (Riga Default)</string>
+    <string name="solar_save_config">Save Array Config</string>
+    <string name="solar_diag_title">Performance vs Clear-Sky Envelope</string>
+    <string name="solar_diag_nodata">Log Solar PV Export meter readings to compare actual output vs clear-sky physics.</string>
+    <string name="solar_diag_healthy">Healthy clear-sky yield (%.0f%% of theoretical max).</string>
+    <string name="solar_diag_cloudy">Normal Baltic cloud attenuation (%.0f%% of clear-sky).</string>
+    <string name="solar_diag_shading">Possible shading, soiling, or inverter clipping (%.0f%% of clear-sky).</string>
+    <string name="solar_diag_snow">Alert: Severe drop (%.0f%% of clear-sky) — check snow cover or inverter fault!</string>
+
+    <!-- Heat & COP Tab -->
+    <string name="heat_title">Heating Degree Days &amp; SCOP Lab</string>
+    <string name="heat_subtitle">Heat Pump vs Gas vs District vs Direct Electric</string>
+    <string name="heat_kpi_scop">Seasonal SCOP</string>
+    <string name="heat_kpi_hdd">Total HDD</string>
+    <string name="heat_kpi_intensity">Thermal / HDD</string>
+    <string name="heat_kpi_savings">HP Savings vs Gas</string>
+    <string name="heat_fuel_chart">Effective Heating Cost (ct / kWh_th)</string>
+    <string name="heat_cop_chart">Logged COP vs Outdoor Temp (°C)</string>
+    <string name="heat_log_add">Log Heating Period</string>
+    <string name="heat_logs_section">Heating &amp; COP Periods</string>
+    <string name="heat_logs_empty">No heating logs yet. Add a period or load the Baltic Home Demo.</string>
+    <string name="heat_tariffs_section">Fuel Tariffs &amp; HDD Base Temp</string>
+    <string name="heat_save_tariffs">Save Tariffs</string>
+    <string name="heat_field_days">Period Days</string>
+    <string name="heat_field_temp">Mean Outdoor Temp (°C)</string>
+    <string name="heat_field_elec">Electrical Input (kWh)</string>
+    <string name="heat_field_thermal">Thermal Output (kWh_th)</string>
+
+    <!-- LAN & Settings Tab -->
+    <string name="settings_title">LAN Bridge &amp; Privacy Settings</string>
+    <string name="settings_subtitle">Offline-First · Explicit Opt-In Network · Zero Telemetry</string>
+    <string name="settings_privacy_section">Opt-In Network Controls (OFF by Default)</string>
+    <string name="settings_elering_toggle">Keyless Elering Spot API (LV/LT/EE/FI)</string>
+    <string name="settings_elering_desc">HTTPS-only to dashboard.elering.ee. Zero API keys, zero tracking.</string>
+    <string name="settings_lan_toggle">Local LAN Telemetry Bridge (RFC1918 / .local ONLY)</string>
+    <string name="settings_lan_desc">Strictly blocks public internet hosts, localhost, and DNS rebinding.</string>
+    <string name="settings_lan_section">Shelly Gen2/3 &amp; Home Assistant LAN Bridge</string>
+    <string name="settings_lan_poll">Poll Local Device</string>
+    <string name="settings_lan_test_offline">Test Offline Parser</string>
+    <string name="settings_lan_save">Save LAN Config</string>
+    <string name="settings_lan_log_meter">Log kWh to Electricity Meter</string>
+    <string name="settings_tariff_section">Spot Tariff VAT &amp; Grid Parameters</string>
+    <string name="settings_vat_neg_toggle">Apply VAT to Negative Spot (Net Taxable Base)</string>
+    <string name="settings_save_tariff">Save Tariff Settings</string>
+    <string name="settings_synergy_section">LedgerLog Synergy &amp; Local Tasker Broadcasts</string>
+    <string name="settings_broadcast_toggle">Local Tasker / HA Companion Broadcasts</string>
+    <string name="settings_broadcast_desc">100% local Android intents on cheap/negative slots (0 internet).</string>
+    <string name="settings_broadcast_test">Emit Test Local Broadcast</string>
+    <string name="settings_broadcast_sent">Local automation broadcast emitted!</string>
+    <string name="settings_demo_section">6-Month Baltic Home Demo Dataset</string>
+    <string name="settings_demo_load">Load Riga Demo Home</string>
+    <string name="settings_demo_clear">Clear All Data</string>
+    <string name="settings_demo_loaded">6-Month Riga Home Demo loaded (with meter swap, leak alert, 96-slot spot &amp; SCOP)!</string>
+    <string name="settings_clear_confirm_title">Clear All GridLog Data?</string>
+    <string name="settings_clear_confirm_body">This permanently deletes all meters, readings, spot slots, and heating logs on this device.</string>
+    <string name="settings_appearance_section">Appearance, Language &amp; LogHub</string>
+    <string name="settings_theme_label">Theme</string>
+    <string name="settings_lang_label">Language</string>
+    <string name="settings_loghub_check">Check Updates via LogHub</string>
+    <string name="settings_loghub_missing">LogHub is not installed on this device.</string>
+    <string name="settings_saved_msg">Saved!</string>
+</resources>

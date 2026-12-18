@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Outer OLED precision energy ring track -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#2E1608"
+        android:strokeWidth="6.0"
+        android:pathData="M54,24 A30,30 0 1,1 53.99,24 Z" />
+    <!-- Signature Solar Orange #F97316 primary grid arc -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#F97316"
+        android:strokeWidth="6.0"
+        android:strokeLineCap="round"
+        android:pathData="M54,24 A30,30 0 1,1 27.6,68.2" />
+    <!-- Emerald negative-spot / solar surplus accent arc -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#10B981"
+        android:strokeWidth="4.0"
+        android:strokeLineCap="round"
+        android:pathData="M54,34 A20,20 0 0,1 74,54" />
+    <!-- Precision geometric power bolt + grid bar inside dial -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#FDBA74"
+        android:strokeWidth="4.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M58,36 L43,55 H55 L50,72 L65,53 H53 Z" />
+</vector>
