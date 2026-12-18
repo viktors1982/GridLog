@@ -24,14 +24,20 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -41,6 +47,8 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -69,6 +77,7 @@ import com.gridlog.energy.domain.LanTelemetryBridge
 import com.gridlog.energy.domain.UtilityMeterEngine
 import com.gridlog.energy.ui.SectionCard
 import com.gridlog.energy.ui.components.MonthlyUtilityTrendChart
+import com.gridlog.energy.ui.formatEur
 import com.gridlog.energy.ui.labelRes
 import com.gridlog.energy.ui.shareFile
 import com.gridlog.energy.ui.theme.GridColors
@@ -78,6 +87,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.YearMonth
+import java.time.ZoneOffset
 import java.util.Locale
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -92,19 +102,27 @@ fun MetersScreen(
     val meters by container.repository.metersFlow.collectAsStateWithLifecycle(initialValue = emptyList())
     val readings by container.repository.readingsFlow.collectAsStateWithLifecycle(initialValue = emptyList())
 
+    val properties = remember(meters) { meters.map { it.propertyName }.distinct().sorted() }
+    var selectedProperty by remember(properties) { mutableStateOf<String?>(null) }
+    val visibleMeters = remember(meters, selectedProperty) {
+        if (selectedProperty == null) meters else meters.filter { it.propertyName == selectedProperty }
+    }
+
     val curYm = YearMonth.now().toString()
-    val summaries = remember(meters, readings, curYm) {
-        meters.map { UtilityMeterEngine.buildMeterSummary(it, readings, curYm) }
+    val summaries = remember(visibleMeters, readings, curYm) {
+        visibleMeters.map { UtilityMeterEngine.buildMeterSummary(it, readings, curYm) }
     }
-    val leakAlerts = remember(meters, readings) {
-        meters.mapNotNull { UtilityMeterEngine.detectSilentLeakOrStandbyDrift(it, readings) }
+    val leakAlerts = remember(visibleMeters, readings) {
+        visibleMeters.mapNotNull { UtilityMeterEngine.detectSilentLeakOrStandbyDrift(it, readings) }
     }
-    val monthlyTotals = remember(meters, readings) {
-        UtilityMeterEngine.computeMonthlySummaries(meters, readings, maxMonths = 6)
+    val monthlyTotals = remember(visibleMeters, readings) {
+        UtilityMeterEngine.computeMonthlySummaries(visibleMeters, readings, maxMonths = 6)
     }
 
     var showAddMeterDialog by remember { mutableStateOf(false) }
     var readingTargetMeter by remember { mutableStateOf<MeterEntity?>(null) }
+    var deleteTargetMeter by remember { mutableStateOf<MeterEntity?>(null) }
+    var expandedHistoryIds by remember { mutableStateOf(setOf<Long>()) }
 
     Scaffold(snackbarHost = { SnackbarHost(snackbarHostState) }) { padding ->
         LazyColumn(
@@ -136,6 +154,25 @@ fun MetersScreen(
                         Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(stringResource(R.string.meters_add_meter), fontSize = 11.sp)
+                    }
+                }
+            }
+
+            if (properties.size > 1) {
+                item {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FilterChip(
+                            selected = selectedProperty == null,
+                            onClick = { selectedProperty = null },
+                            label = { Text(stringResource(R.string.meters_all_properties), fontSize = 11.sp) }
+                        )
+                        properties.forEach { prop ->
+                            FilterChip(
+                                selected = selectedProperty == prop,
+                                onClick = { selectedProperty = prop },
+                                label = { Text(prop, fontSize = 11.sp) }
+                            )
+                        }
                     }
                 }
             }
@@ -173,21 +210,19 @@ fun MetersScreen(
                                         Spacer(modifier = Modifier.width(10.dp))
                                         Column {
                                             Text(
-                                                text = "${alert.meterName}: +${String.format(Locale.US, "%.0f", alert.excessPct)}% baseline drift",
+                                                text = stringResource(R.string.meters_leak_title_fmt, alert.meterName, alert.excessPct),
                                                 fontWeight = FontWeight.Bold,
                                                 fontSize = 12.sp,
                                                 color = borderColor
                                             )
                                             Text(
-                                                text = String.format(
-                                                    Locale.US,
-                                                    "Median %.2f -> Recent %.2f %s/day · Est. waste %.1f %s/mo (€%.2f)",
+                                                text = stringResource(
+                                                    R.string.meters_leak_detail_fmt,
                                                     alert.baselineMedianDaily,
                                                     alert.recentAvgDaily,
                                                     alert.unit,
                                                     alert.estimatedMonthlyWasteUnits,
-                                                    alert.unit,
-                                                    alert.estimatedMonthlyWasteEur
+                                                    formatEur(alert.estimatedMonthlyWasteEur)
                                                 ),
                                                 fontSize = 11.sp,
                                                 fontFamily = FontFamily.Monospace,
@@ -269,15 +304,28 @@ fun MetersScreen(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
-                                Text(
-                                    text = summary.latestReading?.let {
-                                        String.format(Locale.US, "%.1f %s", it.readingValue, meter.unit)
-                                    } ?: "—",
-                                    fontFamily = FontFamily.Monospace,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 15.sp,
-                                    color = GridColors.SolarOrange
-                                )
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        text = summary.latestReading?.let {
+                                            String.format(Locale.US, "%.1f %s", it.readingValue, meter.unit)
+                                        } ?: "—",
+                                        fontFamily = FontFamily.Monospace,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 15.sp,
+                                        color = GridColors.SolarOrange
+                                    )
+                                    IconButton(
+                                        onClick = { deleteTargetMeter = meter },
+                                        modifier = Modifier.size(32.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Filled.Delete,
+                                            contentDescription = stringResource(R.string.meters_delete_confirm),
+                                            tint = GridColors.Slate,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
                             }
 
                             Spacer(modifier = Modifier.height(6.dp))
@@ -287,15 +335,13 @@ fun MetersScreen(
                                 ""
                             }
                             Text(
-                                text = String.format(
-                                    Locale.US,
-                                    "Lifetime: %.1f %s%s · Month: %.1f %s (€%.2f) · Avg: %.2f/d",
+                                text = stringResource(
+                                    R.string.meters_summary_fmt,
                                     summary.lifetimeConsumption,
                                     meter.unit,
                                     gasKwhSuffix,
                                     summary.currentMonthConsumption,
-                                    meter.unit,
-                                    summary.currentMonthCostEur,
+                                    formatEur(summary.currentMonthCostEur),
                                     summary.rollingDailyAvg
                                 ),
                                 fontFamily = FontFamily.Monospace,
@@ -303,15 +349,38 @@ fun MetersScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Text(
-                                text = "Readings: ${summary.readingCount} · Swaps: ${summary.swapCount} · Rollovers: ${summary.rolloverCount} · Photos: ${summary.photoProofCount}",
+                                text = stringResource(
+                                    R.string.meters_counts_fmt,
+                                    summary.readingCount,
+                                    summary.swapCount,
+                                    summary.rolloverCount,
+                                    summary.photoProofCount
+                                ),
                                 fontSize = 10.sp,
-                                color = GridColors.OrangeBright
+                                color = MaterialTheme.colorScheme.primary
                             )
 
                             Spacer(modifier = Modifier.height(10.dp))
+                            val isExpanded = meter.id in expandedHistoryIds
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Button(onClick = { readingTargetMeter = meter }) {
                                     Text(stringResource(R.string.meters_add_reading), fontSize = 11.sp)
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        expandedHistoryIds = if (isExpanded) {
+                                            expandedHistoryIds - meter.id
+                                        } else {
+                                            expandedHistoryIds + meter.id
+                                        }
+                                    }
+                                ) {
+                                    Text(stringResource(R.string.meters_history_toggle, summary.readingCount), fontSize = 10.sp)
+                                    Icon(
+                                        if (isExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(14.dp)
+                                    )
                                 }
                                 OutlinedButton(
                                     onClick = {
@@ -356,6 +425,63 @@ fun MetersScreen(
                                     Text(stringResource(R.string.meters_dispute_csv), fontSize = 10.sp)
                                 }
                             }
+
+                            if (isExpanded) {
+                                val meterReadings = readings
+                                    .filter { it.meterId == meter.id }
+                                    .sortedWith(compareByDescending<MeterReadingEntity> { it.timestampMs }.thenByDescending { it.id })
+                                val deltaByReadingId = summary.deltas.associateBy { it.currentReading.id }
+                                if (meterReadings.isNotEmpty()) {
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        meterReadings.forEach { r ->
+                                            val stepDelta = deltaByReadingId[r.id]
+                                            val badges = buildList {
+                                                if (r.isMeterSwap) add("SWAP")
+                                                if (stepDelta?.isRollover == true) add("ROLLOVER")
+                                                if (r.photoUri.isNotBlank()) add("PHOTO")
+                                            }.joinToString("·")
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(
+                                                        text = "${r.dateIso}  ${String.format(Locale.US, "%.2f %s", r.readingValue, meter.unit)}" +
+                                                            (stepDelta?.let { String.format(Locale.US, " (+%.1f)", it.consumptionUnits) } ?: "") +
+                                                            if (badges.isNotBlank()) " [$badges]" else "",
+                                                        fontFamily = FontFamily.Monospace,
+                                                        fontSize = 10.sp,
+                                                        color = MaterialTheme.colorScheme.onSurface
+                                                    )
+                                                    if (r.notes.isNotBlank()) {
+                                                        Text(
+                                                            text = r.notes,
+                                                            fontSize = 9.sp,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                            maxLines = 1
+                                                        )
+                                                    }
+                                                }
+                                                IconButton(
+                                                    onClick = { scope.launch { container.repository.deleteReading(r) } },
+                                                    modifier = Modifier.size(28.dp)
+                                                ) {
+                                                    Icon(
+                                                        Icons.Filled.Delete,
+                                                        contentDescription = stringResource(R.string.meters_delete_confirm),
+                                                        tint = GridColors.Slate,
+                                                        modifier = Modifier.size(14.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -388,6 +514,30 @@ fun MetersScreen(
             }
         )
     }
+
+    deleteTargetMeter?.let { target ->
+        AlertDialog(
+            onDismissRequest = { deleteTargetMeter = null },
+            title = { Text(stringResource(R.string.meters_delete_title)) },
+            text = { Text(stringResource(R.string.meters_delete_body, target.name)) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        deleteTargetMeter = null
+                        scope.launch { container.repository.deleteMeter(target) }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = GridColors.RedAlert)
+                ) {
+                    Text(stringResource(R.string.meters_delete_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteTargetMeter = null }) {
+                    Text(stringResource(R.string.meters_cancel))
+                }
+            }
+        )
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -408,17 +558,25 @@ private fun AddMeterDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.meters_add_meter)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     MeterType.entries.forEach { t ->
                         FilterChip(
                             selected = selectedType == t,
                             onClick = {
                                 selectedType = t
-                                if (t.isWater) unitPrice = "2.65"
-                                else if (t == MeterType.NATURAL_GAS) unitPrice = "0.78"
-                                else if (t == MeterType.SOLAR_PV_EXPORT) unitPrice = "0.068"
-                                else unitPrice = "0.175"
+                                when {
+                                    t.isWater -> { unitPrice = "2.65"; fixedFee = "1.80" }
+                                    t == MeterType.NATURAL_GAS -> { unitPrice = "0.78"; fixedFee = "3.50" }
+                                    t == MeterType.SOLAR_PV_EXPORT -> { unitPrice = "0.068"; fixedFee = "0.00"; dialDigits = "0" }
+                                    t == MeterType.SOLAR_PV_GENERATION || t == MeterType.HEAT_PUMP_THERMAL -> {
+                                        unitPrice = "0.00"; fixedFee = "0.00"; dialDigits = "0"
+                                    }
+                                    else -> { unitPrice = "0.175"; fixedFee = "5.50" }
+                                }
                             },
                             label = { Text(stringResource(t.labelRes()), fontSize = 10.sp) }
                         )
@@ -504,13 +662,17 @@ private fun AddReadingDialog(
     onSave: (MeterReadingEntity) -> Unit
 ) {
     val context = LocalContext.current
+    var dateStr by remember { mutableStateOf(LocalDate.now().toString()) }
     var valueStr by remember { mutableStateOf("") }
     var isSwap by remember { mutableStateOf(false) }
     var oldFinalStr by remember { mutableStateOf("") }
     var newSerial by remember { mutableStateOf("") }
     var notes by remember { mutableStateOf("") }
     var photoUri by remember { mutableStateOf("") }
+    var validationError by remember { mutableStateOf<String?>(null) }
     var pendingWarning by remember { mutableStateOf<Pair<MeterReadingEntity, FatFingerCheckResult>?>(null) }
+    val errSwapOld = stringResource(R.string.meters_swap_old_required)
+    val errNonNeg = stringResource(R.string.meters_value_nonneg)
 
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -525,20 +687,30 @@ private fun AddReadingDialog(
         onDismissRequest = onDismiss,
         title = { Text("${stringResource(R.string.meters_add_reading)} · ${meter.name}") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedTextField(
+                    value = dateStr,
+                    onValueChange = { dateStr = it },
+                    label = { Text(stringResource(R.string.meters_field_date)) },
+                    singleLine = true
+                )
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(stringResource(R.string.meters_swap_toggle), fontSize = 12.sp, modifier = Modifier.weight(1f))
-                    Switch(checked = isSwap, onCheckedChange = { isSwap = it })
+                    Switch(checked = isSwap, onCheckedChange = { isSwap = it; validationError = null })
                 }
 
                 if (isSwap) {
                     OutlinedTextField(
                         value = oldFinalStr,
-                        onValueChange = { oldFinalStr = it },
+                        onValueChange = { oldFinalStr = it; validationError = null },
                         label = { Text(stringResource(R.string.meters_old_final)) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true
@@ -547,7 +719,7 @@ private fun AddReadingDialog(
 
                 OutlinedTextField(
                     value = valueStr,
-                    onValueChange = { valueStr = it },
+                    onValueChange = { valueStr = it; validationError = null },
                     label = {
                         Text(
                             if (isSwap) stringResource(R.string.meters_new_initial)
@@ -574,6 +746,10 @@ private fun AddReadingDialog(
                     singleLine = true
                 )
 
+                validationError?.let { err ->
+                    Text(text = err, color = GridColors.RedAlert, fontSize = 11.sp)
+                }
+
                 OutlinedButton(
                     onClick = { photoPicker.launch(arrayOf("image/*")) },
                     modifier = Modifier.fillMaxWidth()
@@ -591,12 +767,26 @@ private fun AddReadingDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    val v = valueStr.replace(',', '.').toDoubleOrNull() ?: return@Button
+                    val v = valueStr.replace(',', '.').toDoubleOrNull()
+                    if (v == null || v < 0.0) {
+                        validationError = errNonNeg
+                        return@Button
+                    }
                     val oldFinal = if (isSwap) oldFinalStr.replace(',', '.').toDoubleOrNull() else null
+                    if (isSwap && existingReadings.isNotEmpty() && (oldFinal == null || oldFinal < 0.0)) {
+                        validationError = errSwapOld
+                        return@Button
+                    }
+                    val parsedDate = runCatching { LocalDate.parse(dateStr.trim()) }.getOrNull() ?: LocalDate.now()
+                    val tsMs = if (parsedDate == LocalDate.now()) {
+                        System.currentTimeMillis()
+                    } else {
+                        parsedDate.atTime(12, 0).toInstant(ZoneOffset.UTC).toEpochMilli()
+                    }
                     val candidate = MeterReadingEntity(
                         meterId = meter.id,
-                        timestampMs = System.currentTimeMillis(),
-                        dateIso = LocalDate.now().toString(),
+                        timestampMs = tsMs,
+                        dateIso = parsedDate.toString(),
                         readingValue = v,
                         isMeterSwap = isSwap,
                         oldMeterFinalReading = oldFinal,

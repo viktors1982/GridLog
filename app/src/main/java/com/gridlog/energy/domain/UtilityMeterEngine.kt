@@ -248,30 +248,61 @@ object UtilityMeterEngine {
         candidate: MeterReadingEntity,
         multiplier: Double = DEFAULT_FAT_FINGER_MULTIPLIER
     ): FatFingerCheckResult {
+        if (candidate.readingValue < 0.0) {
+            return FatFingerCheckResult(
+                isWarning = true,
+                isDecreaseAnomaly = true,
+                candidateDelta = 0.0,
+                candidateDailyRate = 0.0,
+                rollingDailyAvg = 0.0,
+                spikeRatio = 0.0
+            )
+        }
         val sorted = existingReadings
             .filter { it.meterId == meter.id }
             .sortedWith(compareBy<MeterReadingEntity> { it.timestampMs }.thenBy { it.id })
-        val last = sorted.lastOrNull() ?: return FatFingerCheckResult(
-            isWarning = false,
-            isDecreaseAnomaly = false,
-            candidateDelta = 0.0,
-            candidateDailyRate = 0.0,
-            rollingDailyAvg = 0.0,
-            spikeRatio = 0.0
-        )
+        val prev = sorted.lastOrNull { it.timestampMs <= candidate.timestampMs }
+        val next = sorted.firstOrNull { it.timestampMs > candidate.timestampMs }
+        if (prev == null) {
+            if (next != null) {
+                val nextStep = computeStepDelta(meter, candidate, next)
+                if (nextStep.isAnomalyDecrease) {
+                    return FatFingerCheckResult(
+                        isWarning = true,
+                        isDecreaseAnomaly = true,
+                        candidateDelta = nextStep.consumptionUnits,
+                        candidateDailyRate = nextStep.dailyRate,
+                        rollingDailyAvg = 0.0,
+                        spikeRatio = 0.0
+                    )
+                }
+            }
+            return FatFingerCheckResult(
+                isWarning = false,
+                isDecreaseAnomaly = false,
+                candidateDelta = 0.0,
+                candidateDailyRate = 0.0,
+                rollingDailyAvg = 0.0,
+                spikeRatio = 0.0
+            )
+        }
 
         val historicalDeltas = computeConsumptionDeltas(meter, sorted)
             .filter { !it.isAnomalyDecrease && it.dailyRate > 0.0 }
             .takeLast(6)
         val rollingAvg = if (historicalDeltas.isEmpty()) 0.0 else historicalDeltas.map { it.dailyRate }.average()
 
-        val step = computeStepDelta(meter, last, candidate)
+        val step = computeStepDelta(meter, prev, candidate)
+        val nextStep = next?.let { computeStepDelta(meter, candidate, it) }
+        val modulus = if (meter.dialDigits in 1..12) 10.0.pow(meter.dialDigits) else 0.0
+        val suspiciousRollover = step.isRollover && modulus > 0.0 && step.consumptionUnits > modulus * 0.25
         val ratio = if (rollingAvg > 1e-9) step.dailyRate / rollingAvg else 0.0
-        val jumpDetected = rollingAvg > 1e-9 && ratio > multiplier
+        val jumpDetected = (rollingAvg > 1e-9 && ratio > multiplier) || suspiciousRollover
+        val decreaseAnomaly = step.isAnomalyDecrease || (nextStep?.isAnomalyDecrease == true)
 
         return FatFingerCheckResult(
-            isWarning = jumpDetected || step.isAnomalyDecrease,
-            isDecreaseAnomaly = step.isAnomalyDecrease,
+            isWarning = jumpDetected || decreaseAnomaly,
+            isDecreaseAnomaly = decreaseAnomaly,
             candidateDelta = step.consumptionUnits,
             candidateDailyRate = step.dailyRate,
             rollingDailyAvg = rollingAvg,
@@ -289,7 +320,7 @@ object UtilityMeterEngine {
         readings: List<MeterReadingEntity>,
         sustainedIntervals: Int = 2
     ): LeakDriftAlert? {
-        if (meter.type.isExportCredit) return null
+        if (meter.type.isExportCredit || meter.type == MeterType.SOLAR_PV_GENERATION) return null
         val deltas = computeConsumptionDeltas(meter, readings)
             .filter { !it.isAnomalyDecrease && it.elapsedDays >= 0.5 }
         val minRequired = sustainedIntervals + 2
@@ -346,10 +377,18 @@ object UtilityMeterEngine {
             .sorted()
             .takeLast(maxMonths)
 
-        val totalActiveFixed = meters.filter { it.isActive }.sumOf { it.fixedMonthlyEur }
+        val earliestMonthByMeterId = meters.associate { m ->
+            val firstYm = readings
+                .asSequence()
+                .filter { it.meterId == m.id && it.dateIso.length >= 7 }
+                .map { it.dateIso.substring(0, 7) }
+                .minOrNull()
+            m.id to firstYm
+        }
 
         return months.map { ym ->
             val monthDeltas = allDeltas.filter { it.currentReading.dateIso.startsWith(ym) }
+            val metersWithDeltaInMonth = monthDeltas.map { it.meterId }.toSet()
             var elecImport = 0.0
             var solarExport = 0.0
             var water = 0.0
@@ -364,12 +403,24 @@ object UtilityMeterEngine {
                     MeterType.ELECTRICITY_DUAL_DAY,
                     MeterType.ELECTRICITY_DUAL_NIGHT -> elecImport += d.consumptionUnits
                     MeterType.SOLAR_PV_EXPORT -> solarExport += d.consumptionUnits
+                    MeterType.SOLAR_PV_GENERATION -> Unit
                     MeterType.COLD_WATER, MeterType.HOT_WATER -> water += d.consumptionUnits
                     MeterType.NATURAL_GAS -> gas += d.consumptionUnits
                     MeterType.HEAT_PUMP_THERMAL -> thermal += d.consumptionUnits
                 }
-                variableCost += d.variableCostEur
+                if (m.type != MeterType.SOLAR_PV_GENERATION) {
+                    variableCost += d.variableCostEur
+                }
             }
+
+            val monthFixed = meters
+                .filter { m ->
+                    m.isActive && m.fixedMonthlyEur > 0.0 && (
+                        m.id in metersWithDeltaInMonth ||
+                            (earliestMonthByMeterId[m.id]?.let { it <= ym } == true)
+                        )
+                }
+                .sumOf { it.fixedMonthlyEur }
 
             MonthlyUtilityTotals(
                 yearMonth = ym,
@@ -379,8 +430,8 @@ object UtilityMeterEngine {
                 gasM3 = gas,
                 thermalKwh = thermal,
                 variableCostEur = variableCost,
-                fixedFeesEur = totalActiveFixed,
-                netTotalCostEur = variableCost + totalActiveFixed
+                fixedFeesEur = monthFixed,
+                netTotalCostEur = variableCost + monthFixed
             )
         }
     }
@@ -419,8 +470,10 @@ object UtilityMeterEngine {
                 readingValue = r.readingValue,
                 isMeterSwap = r.isMeterSwap,
                 oldMeterFinalReading = r.oldMeterFinalReading,
+                isRollover = isRollover,
                 deltaUnits = deltaUnits,
-                photoUri = r.photoUri
+                photoUri = r.photoUri,
+                notes = r.notes
             )
             chainRows.add(
                 DisputeChainRow(
@@ -521,8 +574,10 @@ object UtilityMeterEngine {
                 readingValue = row.readingValue,
                 isMeterSwap = row.isMeterSwap,
                 oldMeterFinalReading = row.oldMeterFinalReading,
+                isRollover = row.isRollover,
                 deltaUnits = row.deltaUnits,
-                photoUri = row.photoUri
+                photoUri = row.photoUri,
+                notes = row.notes
             )
             if (recomputed != row.rowSha256) return false
             expectedPrev = recomputed
@@ -539,8 +594,10 @@ object UtilityMeterEngine {
         readingValue: Double,
         isMeterSwap: Boolean,
         oldMeterFinalReading: Double?,
+        isRollover: Boolean,
         deltaUnits: Double,
-        photoUri: String
+        photoUri: String,
+        notes: String
     ): String {
         val canonical = buildString {
             append(prevHash).append('|')
@@ -550,8 +607,10 @@ object UtilityMeterEngine {
             append(String.format(Locale.US, "%.3f", readingValue)).append('|')
             append(isMeterSwap).append('|')
             append(oldMeterFinalReading?.let { String.format(Locale.US, "%.3f", it) } ?: "NONE").append('|')
+            append(isRollover).append('|')
             append(String.format(Locale.US, "%.3f", deltaUnits)).append('|')
-            append(photoUri.trim())
+            append(photoUri.trim()).append('|')
+            append(notes.trim())
         }
         return sha256Hex(canonical)
     }

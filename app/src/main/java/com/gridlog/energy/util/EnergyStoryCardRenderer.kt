@@ -16,6 +16,7 @@ import com.gridlog.energy.domain.CheapestWindowResult
 import com.gridlog.energy.domain.HeatPumpSeasonReport
 import com.gridlog.energy.domain.SlotPriceBreakdown
 import com.gridlog.energy.domain.SolarPerformanceReport
+import com.gridlog.energy.domain.SpotTariffEngine
 import java.io.File
 import java.io.FileOutputStream
 import java.time.Instant
@@ -23,6 +24,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.max
 
 /**
@@ -41,6 +43,7 @@ object EnergyStoryCardRenderer {
         activeLeakAlertsCount: Int,
         solarReport: SolarPerformanceReport,
         heatReport: HeatPumpSeasonReport,
+        nowEpochSec: Long = Instant.now().epochSecond,
         dateIso: String = LocalDate.now().toString()
     ): File {
         val width = 1080
@@ -167,10 +170,15 @@ object EnergyStoryCardRenderer {
             .firstOrNull { it.fuelType == com.gridlog.energy.domain.HeatingFuelType.HEAT_PUMP }
             ?.centsPerKwhThermal ?: 0.0
 
+        fun fmtEur(v: Double, decimals: Int = 2): String {
+            val sign = if (v < -0.0001) "-" else ""
+            return "$sign€${String.format(Locale.US, "%.${decimals}f", abs(v))}"
+        }
+
         val kpis = listOf(
             Triple(
                 "MONTHLY UTILITIES",
-                String.format(Locale.US, "€%.2f", monthlyUtilityCostEur),
+                fmtEur(monthlyUtilityCostEur, 2),
                 "$activeMetersCount meters · ${if (activeLeakAlertsCount > 0) "$activeLeakAlertsCount leak alert!" else "No leaks"}" to
                     if (activeLeakAlertsCount > 0) redAlert else solarOrange
             ),
@@ -186,8 +194,8 @@ object EnergyStoryCardRenderer {
             ),
             Triple(
                 "HEATING SAVINGS",
-                String.format(Locale.US, "€%.0f/yr", heatReport.heatPumpSavingsVsGasEur),
-                String.format(Locale.US, "vs Gas · €%.0f vs Direct Elec", heatReport.heatPumpSavingsVsDirectElecEur) to emerald
+                "${fmtEur(heatReport.heatPumpSavingsVsGasEur, 0)}/yr",
+                "vs Gas · ${fmtEur(heatReport.heatPumpSavingsVsDirectElecEur, 0)} vs Direct Elec" to emerald
             )
         )
 
@@ -229,11 +237,12 @@ object EnergyStoryCardRenderer {
         canvas.drawRoundRect(chartPanel, 26f, 26f, cardStroke)
 
         kLabelPaint.color = orangeBright
-        val displaySlots = slotBreakdowns.take(96)
+        val displaySlots = SpotTariffEngine.selectDisplayWindow(slotBreakdowns, nowEpochSec, maxSlots = 96)
         val minCt = displaySlots.minOfOrNull { it.totalCentsPerKwh } ?: 0.0
         val maxCt = displaySlots.maxOfOrNull { it.totalCentsPerKwh } ?: 25.0
+        val chartMtu = displaySlots.firstOrNull()?.durationMinutes ?: 15
         canvas.drawText(
-            "15-MIN SPOT TARIFF CURVE (${displaySlots.size} SLOTS · ${zone.name})",
+            "${chartMtu}-MIN SPOT TARIFF CURVE (${displaySlots.size} SLOTS · ${zone.name})",
             92f,
             902f,
             kLabelPaint
@@ -319,8 +328,11 @@ object EnergyStoryCardRenderer {
             textSize = 18f
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
         }
-        val labels = listOf("00:00", "06:00", "12:00", "18:00", "23:45")
-        labels.forEachIndexed { idx, txt ->
+        val tf = DateTimeFormatter.ofPattern("HH:mm").withZone(ZoneId.systemDefault())
+        val labelIndices = listOf(0, slots.size / 4, slots.size / 2, (slots.size * 3) / 4, slots.lastIndex)
+            .map { it.coerceIn(0, slots.lastIndex) }
+        labelIndices.forEachIndexed { idx, slotIdx ->
+            val txt = tf.format(Instant.ofEpochSecond(slots[slotIdx].startEpochSec))
             val x = (rect.left + (idx / 4f) * (rect.width() - 56f))
             canvas.drawText(txt, x, rect.bottom + 26f, lblPaint)
         }

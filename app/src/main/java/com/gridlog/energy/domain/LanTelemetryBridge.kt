@@ -13,10 +13,15 @@ import java.net.HttpURLConnection
 import java.net.Inet4Address
 import java.net.Inet6Address
 import java.net.InetAddress
+import java.net.Socket
 import java.net.URI
 import java.net.URL
 import java.nio.charset.StandardCharsets
 import java.util.Locale
+import javax.net.ssl.HttpsURLConnection
+import javax.net.ssl.SNIHostName
+import javax.net.ssl.SSLSocket
+import javax.net.ssl.SSLSocketFactory
 
 data class LanUrlValidation(
     val isAllowed: Boolean,
@@ -194,7 +199,31 @@ object LanTelemetryBridge {
             )
         }
 
-        // 2) Single-phase Shelly Plus 1PM / PM Mini / Pro 1PM (`switch:0` or `pm1:0`)
+        // 2) Single-phase Shelly Pro EM-50 (`em1:0` + `em1data:0`)
+        val em1 = root.optJSONObject("em1:0")
+        val em1Data = root.optJSONObject("em1data:0")
+        if (em1 != null || em1Data != null) {
+            val powerW = em1?.optDouble("act_power", Double.NaN)?.takeIf { !it.isNaN() }
+            val totalActWh = em1Data?.optDouble("total_act_energy", Double.NaN)?.takeIf { !it.isNaN() }
+            val totalRetWh = em1Data?.optDouble("total_act_ret_energy", Double.NaN)?.takeIf { !it.isNaN() }
+            val voltage = em1?.optDouble("voltage", Double.NaN)?.takeIf { !it.isNaN() }
+            val current = em1?.optDouble("current", Double.NaN)?.takeIf { !it.isNaN() }
+
+            if (powerW != null || totalActWh != null) {
+                return@runCatching LanTelemetrySnapshot(
+                    deviceKind = LanDeviceKind.SHELLY_GEN2,
+                    label = "Shelly Pro EM",
+                    powerW = powerW,
+                    totalEnergyKwh = totalActWh?.div(1000.0),
+                    exportEnergyKwh = totalRetWh?.div(1000.0),
+                    voltageV = voltage,
+                    currentA = current,
+                    unitRaw = "W / kWh"
+                )
+            }
+        }
+
+        // 3) Single-phase Shelly Plus 1PM / PM Mini / Pro 1PM (`switch:0` or `pm1:0`)
         val blockKey = listOf("switch:0", "pm1:0", "cover:0").firstOrNull { root.has(it) }
             ?: root.keys().asSequence().firstOrNull { it.startsWith("switch:") || it.startsWith("pm1:") }
             ?: throw IllegalArgumentException("No Shelly switch:0, pm1:0, or em:0 telemetry block found")
@@ -294,15 +323,29 @@ object LanTelemetryBridge {
                 throw SecurityException("DNS resolution for '${validation.host}' returned a non-LAN address — blocked!")
             }
 
-            val conn = (URL(validation.normalizedUrl).openConnection() as HttpURLConnection).apply {
+            // Pin the validated private IP directly into the connection URL so a second DNS lookup
+            // cannot rebind `.local` to a public address (eliminates DNS-rebinding TOCTOU).
+            val parsedUri = URI(validation.normalizedUrl)
+            val pinnedAddr = resolved.first()
+            val pinnedUrl = buildPinnedLanUrl(parsedUri, pinnedAddr)
+            val hostHeader = if (parsedUri.port >= 0) "${validation.host}:${parsedUri.port}" else validation.host
+
+            val conn = (URL(pinnedUrl).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
                 connectTimeout = CONNECT_TIMEOUT_MS
                 readTimeout = READ_TIMEOUT_MS
                 instanceFollowRedirects = false
+                setRequestProperty("Host", hostHeader)
                 setRequestProperty("Accept", "application/json")
                 setRequestProperty("User-Agent", "GridLog/1.0.0 (Local-LAN-Only)")
                 if (kind == LanDeviceKind.HOME_ASSISTANT && haBearerToken.isNotBlank()) {
                     setRequestProperty("Authorization", "Bearer ${haBearerToken.trim()}")
+                }
+                if (this is HttpsURLConnection && validation.host.endsWith(".local")) {
+                    sslSocketFactory = createSniSocketFactory(validation.host)
+                    setHostnameVerifier { _, session ->
+                        HttpsURLConnection.getDefaultHostnameVerifier().verify(validation.host, session)
+                    }
                 }
             }
             try {
@@ -336,6 +379,43 @@ object LanTelemetryBridge {
         }
     }
 
+    internal fun buildPinnedLanUrl(uri: URI, resolvedAddr: InetAddress): String {
+        val rawIp = resolvedAddr.hostAddress?.substringBefore('%')
+            ?: throw SecurityException("Resolved LAN address has no literal hostAddress")
+        val authorityHost = if (resolvedAddr is Inet6Address) "[$rawIp]" else rawIp
+        val portPart = if (uri.port >= 0) ":${uri.port}" else ""
+        val pathPart = uri.rawPath.orEmpty().ifEmpty { "/" }
+        val queryPart = uri.rawQuery?.let { "?$it" }.orEmpty()
+        return "${uri.scheme.lowercase(Locale.ROOT)}://$authorityHost$portPart$pathPart$queryPart"
+    }
+
+    private fun createSniSocketFactory(sniHost: String): SSLSocketFactory {
+        val delegate = SSLSocketFactory.getDefault() as SSLSocketFactory
+        return object : SSLSocketFactory() {
+            private fun applySni(socket: Socket): Socket {
+                if (socket is SSLSocket) {
+                    val params = socket.sslParameters
+                    params.serverNames = listOf(SNIHostName(sniHost))
+                    socket.sslParameters = params
+                }
+                return socket
+            }
+
+            override fun getDefaultCipherSuites(): Array<String> = delegate.defaultCipherSuites
+            override fun getSupportedCipherSuites(): Array<String> = delegate.supportedCipherSuites
+            override fun createSocket(s: Socket, host: String, port: Int, autoClose: Boolean): Socket =
+                applySni(delegate.createSocket(s, sniHost, port, autoClose))
+            override fun createSocket(host: String, port: Int): Socket =
+                applySni(delegate.createSocket(host, port))
+            override fun createSocket(host: String, port: Int, localHost: InetAddress, localPort: Int): Socket =
+                applySni(delegate.createSocket(host, port, localHost, localPort))
+            override fun createSocket(host: InetAddress, port: Int): Socket =
+                applySni(delegate.createSocket(host, port))
+            override fun createSocket(address: InetAddress, port: Int, localAddress: InetAddress, localPort: Int): Socket =
+                applySni(delegate.createSocket(address, port, localAddress, localPort))
+        }
+    }
+
     /**
      * Generates a clean Baltic-format CSV directly importable into `LedgerLog` (`BankImportEngine.parseCsv`):
      * `Date;Counterparty;Category;Amount;Currency;Description`
@@ -352,6 +432,7 @@ object LanTelemetryBridge {
 
         val rows = mutableListOf<Triple<String, String, String>>() // sortKey, date, csvLine
         for (meter in meters) {
+            if (meter.type == MeterType.SOLAR_PV_GENERATION) continue
             val deltas = UtilityMeterEngine.computeConsumptionDeltas(meter, readings)
             val byMonth = deltas.groupBy { it.currentReading.dateIso.take(7) }
             for ((ym, monthDeltas) in byMonth) {
@@ -390,6 +471,7 @@ object LanTelemetryBridge {
         MeterType.ELECTRICITY_DUAL_DAY,
         MeterType.ELECTRICITY_DUAL_NIGHT -> "Latvenergo / Elektrum"
         MeterType.SOLAR_PV_EXPORT -> "Elektrum Solar Net-Billing"
+        MeterType.SOLAR_PV_GENERATION -> "Solar PV Inverter Generation"
         MeterType.COLD_WATER, MeterType.HOT_WATER -> "Rīgas ūdens"
         MeterType.NATURAL_GAS -> "Latvijas Gāze"
         MeterType.HEAT_PUMP_THERMAL -> "Heat Pump Thermal Utility"

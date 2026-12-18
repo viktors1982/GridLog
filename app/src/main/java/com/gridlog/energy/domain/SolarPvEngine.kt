@@ -1,8 +1,13 @@
 package com.gridlog.energy.domain
 
+import com.gridlog.energy.data.local.MeterEntity
+import com.gridlog.energy.data.local.MeterReadingEntity
+import com.gridlog.energy.data.model.MeterType
+import java.time.Instant
 import java.time.LocalDate
 import java.time.Month
 import java.time.YearMonth
+import java.time.ZoneId
 import kotlin.math.acos
 import kotlin.math.cos
 import kotlin.math.max
@@ -62,7 +67,8 @@ data class SolarPerformanceReport(
     val selfConsumptionPct: Double,
     val directAvoidedCostEur: Double,
     val netBillingCreditEur: Double,
-    val totalSolarValueEur: Double
+    val totalSolarValueEur: Double,
+    val isMeasuredFromGrossMeter: Boolean = false
 )
 
 /**
@@ -243,12 +249,20 @@ object SolarPvEngine {
         }
         val ratioPct = (actualKwh / expectedClearSkyKwh) * 100.0
         val isWinter = month in listOf(11, 12, 1, 2, 3)
-        val status = when {
-            ratioPct < 20.0 && isWinter -> SolarAnomalyStatus.SNOW_OR_INVERTER_OUTAGE
-            ratioPct < 35.0 -> SolarAnomalyStatus.SNOW_OR_INVERTER_OUTAGE
-            ratioPct < 52.0 -> SolarAnomalyStatus.SHADING_OR_CLIPPING
-            ratioPct < 80.0 -> SolarAnomalyStatus.NORMAL_CLOUDY
-            else -> SolarAnomalyStatus.HEALTHY_CLEAR
+        val status = if (isWinter) {
+            when {
+                ratioPct < 20.0 -> SolarAnomalyStatus.SNOW_OR_INVERTER_OUTAGE
+                ratioPct < 38.0 -> SolarAnomalyStatus.SHADING_OR_CLIPPING
+                ratioPct < 75.0 -> SolarAnomalyStatus.NORMAL_CLOUDY
+                else -> SolarAnomalyStatus.HEALTHY_CLEAR
+            }
+        } else {
+            when {
+                ratioPct < 35.0 -> SolarAnomalyStatus.SNOW_OR_INVERTER_OUTAGE
+                ratioPct < 52.0 -> SolarAnomalyStatus.SHADING_OR_CLIPPING
+                ratioPct < 80.0 -> SolarAnomalyStatus.NORMAL_CLOUDY
+                else -> SolarAnomalyStatus.HEALTHY_CLEAR
+            }
         }
         return ratioPct to status
     }
@@ -261,7 +275,8 @@ object SolarPvEngine {
         totalPvProducedKwh: Double,
         exportedToGridKwh: Double,
         importTariffEurPerKwh: Double,
-        exportFeedInEurPerKwh: Double
+        exportFeedInEurPerKwh: Double,
+        isMeasuredFromGrossMeter: Boolean = false
     ): SolarPerformanceReport {
         val hourly = computeHourlyProfile(config, date, utcOffsetHours)
         val dailyClearSky = computeDailyClearSkyKwh(config, date)
@@ -297,7 +312,83 @@ object SolarPvEngine {
             selfConsumptionPct = selfConsPct,
             directAvoidedCostEur = avoidedEur,
             netBillingCreditEur = exportCreditEur,
-            totalSolarValueEur = avoidedEur + exportCreditEur
+            totalSolarValueEur = avoidedEur + exportCreditEur,
+            isMeasuredFromGrossMeter = isMeasuredFromGrossMeter
+        )
+    }
+
+    /**
+     * Builds a unified [SolarPerformanceReport] from user meters and readings:
+     * - If a gross [MeterType.SOLAR_PV_GENERATION] meter has logged deltas, computes exact measured
+     *   self-consumption % (`(gross - export) / gross`).
+     * - Otherwise estimates gross PV from [MeterType.SOLAR_PV_EXPORT] using configurable [estimatedSelfConsumptionPct].
+     * - Scopes monthly actuals to the latest 12 year-months so multi-year logs never double-count a calendar month.
+     */
+    fun buildReportFromMeters(
+        config: SolarArrayConfig,
+        meters: List<MeterEntity>,
+        readings: List<MeterReadingEntity>,
+        importTariffEurPerKwh: Double,
+        exportFeedInEurPerKwh: Double,
+        estimatedSelfConsumptionPct: Double = 38.0,
+        date: LocalDate = LocalDate.now(),
+        zoneId: ZoneId = ZoneId.systemDefault()
+    ): SolarPerformanceReport {
+        val exportMeters = meters.filter { it.type == MeterType.SOLAR_PV_EXPORT }
+        val grossMeters = meters.filter { it.type == MeterType.SOLAR_PV_GENERATION }
+
+        val exportByYm = mutableMapOf<String, Double>()
+        for (m in exportMeters) {
+            for (d in UtilityMeterEngine.computeConsumptionDeltas(m, readings)) {
+                val ym = d.currentReading.dateIso.takeIf { it.length >= 7 }?.substring(0, 7) ?: continue
+                exportByYm[ym] = (exportByYm[ym] ?: 0.0) + d.consumptionUnits
+            }
+        }
+
+        val grossByYm = mutableMapOf<String, Double>()
+        for (m in grossMeters) {
+            for (d in UtilityMeterEngine.computeConsumptionDeltas(m, readings)) {
+                val ym = d.currentReading.dateIso.takeIf { it.length >= 7 }?.substring(0, 7) ?: continue
+                grossByYm[ym] = (grossByYm[ym] ?: 0.0) + d.consumptionUnits
+            }
+        }
+
+        val recentYms = (exportByYm.keys + grossByYm.keys).sorted().takeLast(12).toSet()
+        val hasMeasuredGross = grossByYm.values.sum() > 1e-6
+        val exportFraction = (1.0 - estimatedSelfConsumptionPct.coerceIn(0.0, 95.0) / 100.0).coerceAtLeast(0.05)
+
+        val actualByMonth = mutableMapOf<Int, Double>()
+        var periodExport = 0.0
+        var periodProduced = 0.0
+
+        for (ym in recentYms) {
+            val exp = exportByYm[ym] ?: 0.0
+            val prod = if (hasMeasuredGross) {
+                max(grossByYm[ym] ?: 0.0, exp)
+            } else if (exp > 0.0) {
+                exp / exportFraction
+            } else {
+                0.0
+            }
+            periodExport += exp
+            periodProduced += prod
+            val monthInt = ym.drop(5).take(2).toIntOrNull()
+            if (monthInt != null && monthInt in 1..12 && prod > 0.0) {
+                actualByMonth[monthInt] = prod
+            }
+        }
+
+        val utcOffsetHours = zoneId.rules.getOffset(Instant.now()).totalSeconds / 3600.0
+        return evaluatePerformance(
+            config = config,
+            date = date,
+            utcOffsetHours = utcOffsetHours,
+            actualByMonth = actualByMonth,
+            totalPvProducedKwh = periodProduced,
+            exportedToGridKwh = periodExport,
+            importTariffEurPerKwh = importTariffEurPerKwh,
+            exportFeedInEurPerKwh = exportFeedInEurPerKwh,
+            isMeasuredFromGrossMeter = hasMeasuredGross
         )
     }
 }

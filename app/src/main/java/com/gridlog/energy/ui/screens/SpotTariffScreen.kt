@@ -38,9 +38,11 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -57,7 +59,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.gridlog.energy.GridLogContainer
 import com.gridlog.energy.R
 import com.gridlog.energy.data.model.BiddingZone
-import com.gridlog.energy.data.model.MeterType
 import com.gridlog.energy.data.prefs.GridLogSettings
 import com.gridlog.energy.domain.HeatPumpCopEngine
 import com.gridlog.energy.domain.SolarPvEngine
@@ -65,6 +66,7 @@ import com.gridlog.energy.domain.SpotTariffEngine
 import com.gridlog.energy.domain.UtilityMeterEngine
 import com.gridlog.energy.ui.SectionCard
 import com.gridlog.energy.ui.components.SpotTariffBarChart
+import com.gridlog.energy.ui.formatEur
 import com.gridlog.energy.ui.shareFile
 import com.gridlog.energy.ui.theme.GridColors
 import com.gridlog.energy.ui.toHeatingInputs
@@ -72,6 +74,7 @@ import com.gridlog.energy.ui.toSolarConfig
 import com.gridlog.energy.ui.toTariffConfig
 import com.gridlog.energy.util.EnergyStoryCardRenderer
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.Instant
@@ -80,6 +83,7 @@ import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -102,7 +106,13 @@ fun SpotTariffScreen(
     var isFetching by remember { mutableStateOf(false) }
 
     val tariff = remember(settings) { settings.toTariffConfig() }
-    val nowSec = Instant.now().epochSecond
+    var nowSec by remember { mutableLongStateOf(Instant.now().epochSecond) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(30_000L)
+            nowSec = Instant.now().epochSecond
+        }
+    }
     val breakdowns = remember(slots, tariff) {
         slots.map { SpotTariffEngine.computeSlotCost(it, tariff) }
     }
@@ -114,6 +124,9 @@ fun SpotTariffScreen(
     }
 
     val optInMsg = stringResource(R.string.spot_elering_optin_needed)
+    val csvReadErrMsg = stringResource(R.string.spot_csv_read_error)
+    val csvNoRowsMsg = stringResource(R.string.spot_csv_no_rows)
+    val eleringFailMsg = stringResource(R.string.spot_elering_fail)
     val csvPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             scope.launch {
@@ -123,15 +136,20 @@ fun SpotTariffScreen(
                     }.getOrNull()
                 }
                 if (raw.isNullOrBlank()) {
-                    snackbarHostState.showSnackbar("Could not read CSV file")
+                    snackbarHostState.showSnackbar(csvReadErrMsg)
                 } else {
                     val res = container.repository.importSpotCsv(raw, settings.biddingZone)
                     if (res.slots.isNotEmpty()) {
                         snackbarHostState.showSnackbar(
-                            context.getString(R.string.spot_csv_ok, res.slots.size, res.detectedMtuMinutes)
+                            context.resources.getQuantityString(
+                                R.plurals.spot_csv_ok,
+                                res.slots.size,
+                                res.slots.size,
+                                res.detectedMtuMinutes
+                            )
                         )
                     } else {
-                        snackbarHostState.showSnackbar(res.warnings.firstOrNull() ?: "No valid rows found")
+                        snackbarHostState.showSnackbar(res.warnings.firstOrNull() ?: csvNoRowsMsg)
                     }
                 }
             }
@@ -172,7 +190,7 @@ fun SpotTariffScreen(
                                         container.repository.refreshWidget()
                                     }
                                 },
-                                label = { Text("${zone.name} (${zone.defaultVatPct.toInt()}%)", fontSize = 11.sp) }
+                                label = { Text("${zone.name} (${zone.formattedVatPct()})", fontSize = 11.sp) }
                             )
                         }
                     }
@@ -201,7 +219,7 @@ fun SpotTariffScreen(
                                 fontFamily = FontFamily.Monospace,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 11.sp,
-                                color = GridColors.OrangeBright
+                                color = MaterialTheme.colorScheme.primary
                             )
                             val mtuTxt = currentSlot?.let { "${settings.biddingZone.name} · ${it.durationMinutes}m MTU" }
                                 ?: settings.biddingZone.name
@@ -245,9 +263,8 @@ fun SpotTariffScreen(
                             )
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
-                                text = String.format(
-                                    Locale.US,
-                                    "Spot: %.2f €/MWh (%.2f ct) · Margin: %.2f ct · Grid: %.2f ct · VAT(%.1f%%): %.2f ct",
+                                text = stringResource(
+                                    R.string.spot_breakdown_fmt,
                                     currentSlot.spotEurPerMwh,
                                     currentSlot.spotEurPerKwh * 100.0,
                                     currentSlot.marginEurPerKwh * 100.0,
@@ -303,7 +320,7 @@ fun SpotTariffScreen(
                     )
                     Slider(
                         value = durationMin.toFloat(),
-                        onValueChange = { durationMin = ((it / 15f).toInt() * 15).coerceIn(15, 720) },
+                        onValueChange = { durationMin = ((it / 15f).roundToInt() * 15).coerceIn(15, 720) },
                         onValueChangeFinished = {
                             scope.launch {
                                 container.settingsRepository.updateWindowConfig(durationMin, loadKw)
@@ -320,7 +337,7 @@ fun SpotTariffScreen(
                     )
                     Slider(
                         value = loadKw.toFloat(),
-                        onValueChange = { loadKw = ((it * 10f).toInt() / 10.0).coerceIn(0.5, 11.0) },
+                        onValueChange = { loadKw = ((it * 10f).roundToInt() / 10.0).coerceIn(0.5, 11.0) },
                         onValueChangeFinished = {
                             scope.launch {
                                 container.settingsRepository.updateWindowConfig(durationMin, loadKw)
@@ -362,25 +379,23 @@ fun SpotTariffScreen(
                                 }
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Text(
-                                    text = String.format(
-                                        Locale.US,
-                                        "Energy: %.2f kWh · Window Cost: €%.2f · Run Now: €%.2f",
+                                    text = stringResource(
+                                        R.string.spot_window_cost_fmt,
                                         cheapestWindow.totalEnergyKwh,
-                                        cheapestWindow.windowCostEur,
-                                        cheapestWindow.runNowCostEur
+                                        formatEur(cheapestWindow.windowCostEur),
+                                        formatEur(cheapestWindow.runNowCostEur)
                                     ),
                                     fontSize = 11.sp,
                                     fontFamily = FontFamily.Monospace,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Text(
-                                    text = String.format(
-                                        Locale.US,
-                                        "Savings %s: €%.2f (%.1f%%) · vs Peak: €%.2f",
+                                    text = stringResource(
+                                        R.string.spot_window_savings_fmt,
                                         stringResource(R.string.spot_run_now_vs),
-                                        cheapestWindow.savingsVsNowEur,
+                                        formatEur(cheapestWindow.savingsVsNowEur),
                                         cheapestWindow.savingsVsNowPct,
-                                        cheapestWindow.savingsVsPeakEur
+                                        formatEur(cheapestWindow.savingsVsPeakEur)
                                     ),
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.SemiBold,
@@ -425,15 +440,16 @@ fun SpotTariffScreen(
                                     isFetching = false
                                     res.onSuccess { parsed ->
                                         snackbarHostState.showSnackbar(
-                                            context.getString(
-                                                R.string.spot_elering_ok,
+                                            context.resources.getQuantityString(
+                                                R.plurals.spot_elering_ok,
+                                                parsed.slots.size,
                                                 parsed.slots.size,
                                                 parsed.detectedMtuMinutes,
                                                 settings.biddingZone.name
                                             )
                                         )
                                     }.onFailure { err ->
-                                        snackbarHostState.showSnackbar(err.message ?: "Elering fetch failed")
+                                        snackbarHostState.showSnackbar(err.message ?: eleringFailMsg)
                                     }
                                 }
                             },
@@ -464,7 +480,9 @@ fun SpotTariffScreen(
                             onClick = {
                                 scope.launch {
                                     val count = container.repository.loadSimulatedSpotCurve(settings.biddingZone)
-                                    snackbarHostState.showSnackbar(context.getString(R.string.spot_sim_ok, count))
+                                    snackbarHostState.showSnackbar(
+                                        context.resources.getQuantityString(R.plurals.spot_sim_ok, count, count)
+                                    )
                                 }
                             },
                             modifier = Modifier.weight(1f)
@@ -484,18 +502,14 @@ fun SpotTariffScreen(
                                     val leakAlerts = meters.mapNotNull { UtilityMeterEngine.detectSilentLeakOrStandbyDrift(it, readings) }
                                     val monthlyCost = summaries.sumOf { it.currentMonthCostEur }
 
-                                    val solarExportMeters = meters.filter { it.type == MeterType.SOLAR_PV_EXPORT }
-                                    val exportedKwh = solarExportMeters.sumOf { m ->
-                                        UtilityMeterEngine.computeConsumptionDeltas(m, readings).sumOf { it.consumptionUnits }
-                                    }
-                                    val estimatedProd = if (exportedKwh > 0.0) exportedKwh / 0.62 else 0.0
-                                    val solarReport = SolarPvEngine.evaluatePerformance(
+                                    val solarReport = SolarPvEngine.buildReportFromMeters(
                                         config = settings.toSolarConfig(),
-                                        date = LocalDate.now(),
-                                        totalPvProducedKwh = estimatedProd,
-                                        exportedToGridKwh = exportedKwh,
+                                        meters = meters,
+                                        readings = readings,
                                         importTariffEurPerKwh = settings.electricityTariffEurPerKwh,
-                                        exportFeedInEurPerKwh = settings.solarExportFeedInEurPerKwh
+                                        exportFeedInEurPerKwh = settings.solarExportFeedInEurPerKwh,
+                                        estimatedSelfConsumptionPct = settings.solarEstimatedSelfConsPct,
+                                        date = LocalDate.now()
                                     )
                                     val heatReport = HeatPumpCopEngine.analyzeSeason(
                                         logs = heatingLogs,
@@ -511,7 +525,8 @@ fun SpotTariffScreen(
                                         activeMetersCount = meters.size,
                                         activeLeakAlertsCount = leakAlerts.size,
                                         solarReport = solarReport,
-                                        heatReport = heatReport
+                                        heatReport = heatReport,
+                                        nowEpochSec = nowSec
                                     )
                                 }
                                 shareFile(context, pngFile, "image/png")

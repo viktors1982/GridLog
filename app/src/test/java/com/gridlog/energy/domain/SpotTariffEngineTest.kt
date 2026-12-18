@@ -200,4 +200,33 @@ class SpotTariffEngineTest {
         assertFalse(negWin!!.savingsVsNowPct.isNaN())
         assertFalse(negWin.savingsVsNowPct.isInfinite())
     }
+
+    @Test
+    fun `parses ENTSO-E interval range CSV without header ct collision and centers display window`() {
+        val entsoeCsv = """
+            Contract Date (UTC);Area;Spot (EUR/MWh)
+            15.10.2025 00:00 - 15.10.2025 00:15;LV;55,20
+            15.10.2025 00:15 - 15.10.2025 00:30;LV;48,10
+            15.10.2025 00:30 - 15.10.2025 00:45;LV;-5,00
+            15.10.2025 00:45 - 15.10.2025 01:00;LV;40,00
+        """.trimIndent()
+        val parsed = SpotTariffEngine.parseSpotCsv(entsoeCsv, BiddingZone.LV, ZoneOffset.UTC)
+        assertEquals(4, parsed.slots.size)
+        assertEquals(15, parsed.detectedMtuMinutes)
+        assertEquals(55.20, parsed.slots[0].spotEurPerMwh, 1e-6)
+        assertEquals(-5.00, parsed.slots[2].spotEurPerMwh, 1e-6)
+
+        // Multi-day display window centers around nowEpochSec instead of naively taking yesterday's first 96 slots
+        val sim = SpotTariffEngine.generateBalticSimulatedCurve(BiddingZone.LV, LocalDate.of(2026, 6, 15), days = 2, zoneId = ZoneOffset.UTC)
+        val breakdowns = sim.map { SpotTariffEngine.computeSlotCost(it, TariffConfig()) }
+        val day2Noon = breakdowns[96 + 48].startEpochSec
+        val slice = SpotTariffEngine.selectDisplayWindow(breakdowns, day2Noon, maxSlots = 96)
+        assertEquals(96, slice.size)
+        assertTrue("Display slice must contain active day-2 noon slot", slice.any { it.startEpochSec == day2Noon })
+
+        // Verify 2026 Baltic/FI VAT defaults & non-truncating formatting
+        assertEquals("21%", BiddingZone.LV.formattedVatPct())
+        assertEquals("24%", BiddingZone.EE.formattedVatPct())
+        assertEquals("25.5%", BiddingZone.FI.formattedVatPct())
+    }
 }

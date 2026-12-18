@@ -49,9 +49,12 @@ class GridLogDatabaseSchemaTest {
                 }
 
                 // Verify unique (biddingZone, startEpochSec) upsert behavior
-                stmt.execute("INSERT OR REPLACE INTO spot_price_slots(biddingZone, startEpochSec, durationMinutes, spotEurPerMwh, source) VALUES ('LV', 1759276800, 15, 42.5, 'ELERING_API');")
+                stmt.execute("INSERT OR REPLACE INTO spot_price_slots(biddingZone, startEpochSec, durationMinutes, spotEurPerMwh, source) VALUES ('LV', 1759276800, 15, 42.5, 'SIMULATED');")
+                stmt.execute("INSERT OR REPLACE INTO spot_price_slots(biddingZone, startEpochSec, durationMinutes, spotEurPerMwh, source) VALUES ('LV', 1759277700, 15, -18.5, 'SIMULATED');")
                 stmt.execute("INSERT OR REPLACE INTO spot_price_slots(biddingZone, startEpochSec, durationMinutes, spotEurPerMwh, source) VALUES ('LV', 1759276800, 15, -12.0, 'ELERING_API');")
-                stmt.executeQuery("SELECT COUNT(*), spotEurPerMwh FROM spot_price_slots;").use { rs ->
+                // Verify deleting SIMULATED slots cleanly prevents simulated ghosts from polluting real Elering/CSV slots
+                stmt.execute("DELETE FROM spot_price_slots WHERE biddingZone = 'LV' AND source = 'SIMULATED';")
+                stmt.executeQuery("SELECT COUNT(*), spotEurPerMwh FROM spot_price_slots WHERE biddingZone = 'LV';").use { rs ->
                     assertTrue(rs.next())
                     assertEquals(1, rs.getInt(1))
                     assertEquals(-12.0, rs.getDouble(2), 1e-6)

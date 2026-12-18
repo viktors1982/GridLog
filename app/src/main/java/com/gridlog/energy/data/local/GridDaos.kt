@@ -7,6 +7,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Update
 import com.gridlog.energy.data.model.BiddingZone
+import com.gridlog.energy.data.model.SpotSource
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -70,6 +71,12 @@ interface SpotPriceDao {
 
     @Query("DELETE FROM spot_price_slots WHERE biddingZone = :zone")
     suspend fun deleteForZone(zone: BiddingZone)
+
+    @Query("DELETE FROM spot_price_slots WHERE biddingZone = :zone AND source = :source")
+    suspend fun deleteForZoneBySource(zone: BiddingZone, source: SpotSource)
+
+    @Query("DELETE FROM spot_price_slots WHERE biddingZone = :zone AND startEpochSec >= :minEpochSec AND startEpochSec <= :maxEpochSec")
+    suspend fun deleteRangeForZone(zone: BiddingZone, minEpochSec: Long, maxEpochSec: Long)
 
     @Query("DELETE FROM spot_price_slots")
     suspend fun deleteAll()

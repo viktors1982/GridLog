@@ -9,6 +9,7 @@ import com.gridlog.energy.data.local.MeterReadingEntity
 import com.gridlog.energy.data.local.SpotPriceSlotEntity
 import com.gridlog.energy.data.model.BiddingZone
 import com.gridlog.energy.data.model.ReadingSource
+import com.gridlog.energy.data.model.SpotSource
 import com.gridlog.energy.data.prefs.SettingsRepository
 import com.gridlog.energy.domain.DemoHomeGenerator
 import com.gridlog.energy.domain.EleringSpotClient
@@ -17,11 +18,13 @@ import com.gridlog.energy.domain.LanTelemetrySnapshot
 import com.gridlog.energy.domain.SpotParseResult
 import com.gridlog.energy.domain.SpotTariffEngine
 import com.gridlog.energy.domain.TariffConfig
+import com.gridlog.energy.domain.UtilityMeterEngine
 import com.gridlog.energy.service.AutomationBroadcastEmitter
 import com.gridlog.energy.widget.GridLogGlanceWidget
 import kotlinx.coroutines.flow.Flow
 import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 
 class GridLogRepository(
     private val appContext: Context,
@@ -45,6 +48,7 @@ class GridLogRepository(
                 days = 2
             )
             db.spotPriceDao().upsertAll(sim)
+            refreshWidget()
         }
     }
 
@@ -62,10 +66,19 @@ class GridLogRepository(
     suspend fun addReading(reading: MeterReadingEntity): Long {
         val id = db.meterReadingDao().insert(reading)
         // If this was a physical meter replacement with a new serial, update the meter record too
-        if (reading.isMeterSwap && reading.newMeterSerial.isNotBlank()) {
-            val meter = db.meterDao().getById(reading.meterId)
-            if (meter != null) {
-                db.meterDao().update(meter.copy(serialNumber = reading.newMeterSerial.trim()))
+        val meter = db.meterDao().getById(reading.meterId)
+        if (meter != null) {
+            val updatedMeter = if (reading.isMeterSwap && reading.newMeterSerial.isNotBlank()) {
+                meter.copy(serialNumber = reading.newMeterSerial.trim()).also { db.meterDao().update(it) }
+            } else {
+                meter
+            }
+            val settings = settingsRepository.getSnapshot()
+            if (settings.automationBroadcastsOptIn) {
+                val allForMeter = db.meterReadingDao().getForMeterAsc(updatedMeter.id)
+                UtilityMeterEngine.detectSilentLeakOrStandbyDrift(updatedMeter, allForMeter)?.let { alert ->
+                    AutomationBroadcastEmitter.emitLeakAlert(appContext, enabled = true, alert = alert)
+                }
             }
         }
         refreshWidget()
@@ -99,10 +112,20 @@ class GridLogRepository(
         return slots.size
     }
 
-    suspend fun importSpotCsv(rawCsv: String, zone: BiddingZone): SpotParseResult {
-        val parsed = SpotTariffEngine.parseSpotCsv(rawCsv, zone)
+    suspend fun importSpotCsv(
+        rawCsv: String,
+        zone: BiddingZone,
+        defaultZoneId: ZoneId = ZoneId.systemDefault()
+    ): SpotParseResult {
+        val parsed = SpotTariffEngine.parseSpotCsv(rawCsv, zone, defaultZoneId)
         if (parsed.slots.isNotEmpty()) {
-            db.spotPriceDao().upsertAll(parsed.slots)
+            val minTs = parsed.slots.minOf { it.startEpochSec }
+            val maxTs = parsed.slots.maxOf { it.startEpochSec + it.durationMinutes * 60L - 1L }
+            db.withTransaction {
+                db.spotPriceDao().deleteForZoneBySource(zone, SpotSource.SIMULATED)
+                db.spotPriceDao().deleteRangeForZone(zone, minTs, maxTs)
+                db.spotPriceDao().upsertAll(parsed.slots)
+            }
             refreshWidget()
         }
         return parsed
@@ -115,7 +138,15 @@ class GridLogRepository(
             isOptInEnabled = settings.eleringApiOptIn
         )
         result.onSuccess { parsed ->
-            db.spotPriceDao().upsertAll(parsed.slots)
+            if (parsed.slots.isNotEmpty()) {
+                val minTs = parsed.slots.minOf { it.startEpochSec }
+                val maxTs = parsed.slots.maxOf { it.startEpochSec + it.durationMinutes * 60L - 1L }
+                db.withTransaction {
+                    db.spotPriceDao().deleteForZoneBySource(zone, SpotSource.SIMULATED)
+                    db.spotPriceDao().deleteRangeForZone(zone, minTs, maxTs)
+                    db.spotPriceDao().upsertAll(parsed.slots)
+                }
+            }
             if (settings.automationBroadcastsOptIn) {
                 val tariff = TariffConfig(
                     biddingZone = zone,
@@ -158,8 +189,12 @@ class GridLogRepository(
         )
     }
 
-    suspend fun recordLanEnergyReading(meterId: Long, snapshot: LanTelemetrySnapshot): Boolean {
-        val energy = snapshot.totalEnergyKwh ?: return false
+    suspend fun recordLanEnergyReading(
+        meterId: Long,
+        snapshot: LanTelemetrySnapshot,
+        overrideEnergyKwh: Double? = null
+    ): Boolean {
+        val energy = overrideEnergyKwh ?: snapshot.totalEnergyKwh ?: return false
         val src = when (snapshot.deviceKind) {
             com.gridlog.energy.data.model.LanDeviceKind.SHELLY_GEN2 -> ReadingSource.LAN_SHELLY
             com.gridlog.energy.data.model.LanDeviceKind.HOME_ASSISTANT -> ReadingSource.LAN_HA

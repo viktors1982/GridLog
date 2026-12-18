@@ -37,6 +37,8 @@ import com.gridlog.energy.domain.TariffConfig
 import com.gridlog.energy.util.AppLanguage
 import java.io.File
 import java.nio.charset.StandardCharsets
+import java.util.Locale
+import kotlin.math.abs
 
 @StringRes
 fun AppThemeMode.labelRes(): Int = when (this) {
@@ -59,6 +61,7 @@ fun MeterType.labelRes(): Int = when (this) {
     MeterType.ELECTRICITY_DUAL_DAY -> R.string.meter_type_elec_day
     MeterType.ELECTRICITY_DUAL_NIGHT -> R.string.meter_type_elec_night
     MeterType.SOLAR_PV_EXPORT -> R.string.meter_type_solar_export
+    MeterType.SOLAR_PV_GENERATION -> R.string.meter_type_solar_generation
     MeterType.COLD_WATER -> R.string.meter_type_cold_water
     MeterType.HOT_WATER -> R.string.meter_type_hot_water
     MeterType.NATURAL_GAS -> R.string.meter_type_gas
@@ -100,6 +103,11 @@ fun GridLogSettings.toHeatingInputs(): HeatingTariffInputs = HeatingTariffInputs
     districtHeatEurPerMwh = districtHeatEurPerMwh,
     annualThermalDemandKwh = annualThermalDemandKwh
 )
+
+fun formatEur(amount: Double, decimals: Int = 2): String {
+    val sign = if (amount < -0.0001) "-" else ""
+    return "$sign€${String.format(Locale.US, "%.${decimals}f", abs(amount))}"
+}
 
 fun writeExportTextFile(context: Context, fileName: String, content: String): File {
     val dir = File(context.cacheDir, "exports").apply { mkdirs() }

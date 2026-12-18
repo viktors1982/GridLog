@@ -34,20 +34,18 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.gridlog.energy.GridLogContainer
 import com.gridlog.energy.R
-import com.gridlog.energy.data.model.MeterType
 import com.gridlog.energy.data.prefs.GridLogSettings
 import com.gridlog.energy.domain.SolarAnomalyStatus
 import com.gridlog.energy.domain.SolarPvEngine
-import com.gridlog.energy.domain.UtilityMeterEngine
 import com.gridlog.energy.ui.KpiTile
 import com.gridlog.energy.ui.SectionCard
 import com.gridlog.energy.ui.components.SolarHourlyCurveChart
 import com.gridlog.energy.ui.components.SolarMonthlyEnvelopeChart
+import com.gridlog.energy.ui.formatEur
 import com.gridlog.energy.ui.theme.GridColors
 import com.gridlog.energy.ui.toSolarConfig
 import kotlinx.coroutines.launch
 import java.time.LocalDate
-import java.time.ZoneId
 import java.util.Locale
 
 @Composable
@@ -71,33 +69,19 @@ fun SolarPvScreen(
     var exportTariffStr by remember(settings.solarExportFeedInEurPerKwh) {
         mutableStateOf(String.format(Locale.US, "%.3f", settings.solarExportFeedInEurPerKwh))
     }
+    var selfConsStr by remember(settings.solarEstimatedSelfConsPct) {
+        mutableStateOf(String.format(Locale.US, "%.0f", settings.solarEstimatedSelfConsPct))
+    }
 
     val solarReport = remember(meters, readings, settings) {
-        val pvMeters = meters.filter { it.type == MeterType.SOLAR_PV_EXPORT }
-        val actualByMonth = mutableMapOf<Int, Double>()
-        var totalExport = 0.0
-        for (m in pvMeters) {
-            val deltas = UtilityMeterEngine.computeConsumptionDeltas(m, readings)
-            for (d in deltas) {
-                totalExport += d.consumptionUnits
-                val monthInt = d.currentReading.dateIso.drop(5).take(2).toIntOrNull()
-                if (monthInt != null && monthInt in 1..12) {
-                    // Assume ~38% direct daytime self-consumption on top of metered export for total PV estimate
-                    actualByMonth[monthInt] = (actualByMonth[monthInt] ?: 0.0) + (d.consumptionUnits / 0.62)
-                }
-            }
-        }
-        val estimatedTotalProduced = if (totalExport > 0.0) totalExport / 0.62 else 0.0
-        val utcOffsetHours = ZoneId.systemDefault().rules.getOffset(java.time.Instant.now()).totalSeconds / 3600.0
-        SolarPvEngine.evaluatePerformance(
+        SolarPvEngine.buildReportFromMeters(
             config = settings.toSolarConfig(),
-            date = LocalDate.now(),
-            utcOffsetHours = utcOffsetHours,
-            actualByMonth = actualByMonth,
-            totalPvProducedKwh = estimatedTotalProduced,
-            exportedToGridKwh = totalExport,
+            meters = meters,
+            readings = readings,
             importTariffEurPerKwh = settings.electricityTariffEurPerKwh,
-            exportFeedInEurPerKwh = settings.solarExportFeedInEurPerKwh
+            exportFeedInEurPerKwh = settings.solarExportFeedInEurPerKwh,
+            estimatedSelfConsumptionPct = settings.solarEstimatedSelfConsPct,
+            date = LocalDate.now()
         )
     }
 
@@ -127,14 +111,14 @@ fun SolarPvScreen(
                         KpiTile(
                             label = stringResource(R.string.solar_kpi_today),
                             value = String.format(Locale.US, "%.1f kWh", solarReport.clearSkyDailyKwh),
-                            subtitle = String.format(Locale.US, "Peak %.2f kW", solarReport.clearSkyPeakKw),
+                            subtitle = stringResource(R.string.solar_peak_sub, solarReport.clearSkyPeakKw),
                             valueColor = GridColors.SolarOrange,
                             modifier = Modifier.weight(1f)
                         )
                         KpiTile(
                             label = stringResource(R.string.solar_kpi_annual),
                             value = String.format(Locale.US, "%.0f kWh", solarReport.clearSkyAnnualKwh),
-                            subtitle = String.format(Locale.US, "%.1f kWp · %.0f° tilt", settings.solarPeakKwp, settings.solarTiltDeg),
+                            subtitle = stringResource(R.string.solar_array_sub, settings.solarPeakKwp, settings.solarTiltDeg),
                             valueColor = GridColors.Amber,
                             modifier = Modifier.weight(1f)
                         )
@@ -143,14 +127,17 @@ fun SolarPvScreen(
                         KpiTile(
                             label = stringResource(R.string.solar_kpi_self_cons),
                             value = String.format(Locale.US, "%.0f%%", solarReport.selfConsumptionPct),
-                            subtitle = String.format(Locale.US, "Exp %.0f kWh", solarReport.exportedKwh),
+                            subtitle = stringResource(
+                                if (solarReport.isMeasuredFromGrossMeter) R.string.solar_exp_sub_measured else R.string.solar_exp_sub_estimated,
+                                solarReport.exportedKwh
+                            ),
                             valueColor = GridColors.Emerald,
                             modifier = Modifier.weight(1f)
                         )
                         KpiTile(
                             label = stringResource(R.string.solar_kpi_value),
-                            value = String.format(Locale.US, "€%.0f", solarReport.totalSolarValueEur),
-                            subtitle = String.format(Locale.US, "Net-Bill €%.0f", solarReport.netBillingCreditEur),
+                            value = formatEur(solarReport.totalSolarValueEur, 0),
+                            subtitle = stringResource(R.string.solar_netbill_sub, formatEur(solarReport.netBillingCreditEur, 0)),
                             valueColor = GridColors.Sky,
                             modifier = Modifier.weight(1f)
                         )
@@ -177,10 +164,13 @@ fun SolarPvScreen(
                     Text(diagText, fontSize = 12.sp, color = diagColor, fontWeight = FontWeight.Medium)
                     if (solarReport.actualPeriodKwh > 0.0) {
                         Spacer(modifier = Modifier.height(4.dp))
+                        val srcTag = stringResource(
+                            if (solarReport.isMeasuredFromGrossMeter) R.string.solar_measured_tag else R.string.solar_estimated_tag
+                        )
                         Text(
-                            text = String.format(
-                                Locale.US,
-                                "Estimated Total PV: %.0f kWh vs Clear-Sky Envelope: %.0f kWh",
+                            text = stringResource(
+                                R.string.solar_compare_fmt,
+                                srcTag,
                                 solarReport.actualPeriodKwh,
                                 solarReport.expectedClearSkyPeriodKwh
                             ),
@@ -214,16 +204,16 @@ fun SolarPvScreen(
                             OutlinedTextField(
                                 value = latStr,
                                 onValueChange = { latStr = it },
-                                label = { Text("Lat (°N)", fontSize = 11.sp) },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                label = { Text(stringResource(R.string.solar_field_lat), fontSize = 11.sp) },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
                                 singleLine = true,
                                 modifier = Modifier.weight(1f)
                             )
                             OutlinedTextField(
                                 value = lonStr,
                                 onValueChange = { lonStr = it },
-                                label = { Text("Lon (°E)", fontSize = 11.sp) },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                label = { Text(stringResource(R.string.solar_field_lon), fontSize = 11.sp) },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
                                 singleLine = true,
                                 modifier = Modifier.weight(1f)
                             )
@@ -232,7 +222,7 @@ fun SolarPvScreen(
                             OutlinedTextField(
                                 value = tiltStr,
                                 onValueChange = { tiltStr = it },
-                                label = { Text("Tilt (0–90°)", fontSize = 11.sp) },
+                                label = { Text(stringResource(R.string.solar_field_tilt), fontSize = 11.sp) },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                 singleLine = true,
                                 modifier = Modifier.weight(1f)
@@ -240,7 +230,7 @@ fun SolarPvScreen(
                             OutlinedTextField(
                                 value = azStr,
                                 onValueChange = { azStr = it },
-                                label = { Text("Azimuth (180°=S)", fontSize = 11.sp) },
+                                label = { Text(stringResource(R.string.solar_field_azimuth), fontSize = 11.sp) },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                 singleLine = true,
                                 modifier = Modifier.weight(1f)
@@ -250,7 +240,7 @@ fun SolarPvScreen(
                             OutlinedTextField(
                                 value = kwpStr,
                                 onValueChange = { kwpStr = it },
-                                label = { Text("Peak kWp", fontSize = 11.sp) },
+                                label = { Text(stringResource(R.string.solar_field_kwp), fontSize = 11.sp) },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                 singleLine = true,
                                 modifier = Modifier.weight(1f)
@@ -258,20 +248,30 @@ fun SolarPvScreen(
                             OutlinedTextField(
                                 value = lossStr,
                                 onValueChange = { lossStr = it },
-                                label = { Text("Derate Loss %", fontSize = 11.sp) },
+                                label = { Text(stringResource(R.string.solar_field_loss), fontSize = 11.sp) },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                 singleLine = true,
                                 modifier = Modifier.weight(1f)
                             )
                         }
-                        OutlinedTextField(
-                            value = exportTariffStr,
-                            onValueChange = { exportTariffStr = it },
-                            label = { Text("Export Net-Billing Rate (€/kWh)", fontSize = 11.sp) },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                value = exportTariffStr,
+                                onValueChange = { exportTariffStr = it },
+                                label = { Text(stringResource(R.string.solar_field_export_rate), fontSize = 10.sp) },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                            OutlinedTextField(
+                                value = selfConsStr,
+                                onValueChange = { selfConsStr = it },
+                                label = { Text(stringResource(R.string.solar_field_self_cons), fontSize = 10.sp) },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
                         Button(
                             onClick = {
                                 scope.launch {
@@ -283,7 +283,9 @@ fun SolarPvScreen(
                                         peakKwp = kwpStr.replace(',', '.').toDoubleOrNull() ?: settings.solarPeakKwp,
                                         systemLossPct = lossStr.replace(',', '.').toDoubleOrNull() ?: settings.solarSystemLossPct,
                                         exportFeedInEurPerKwh = exportTariffStr.replace(',', '.').toDoubleOrNull()
-                                            ?: settings.solarExportFeedInEurPerKwh
+                                            ?: settings.solarExportFeedInEurPerKwh,
+                                        estimatedSelfConsPct = selfConsStr.replace(',', '.').toDoubleOrNull()
+                                            ?: settings.solarEstimatedSelfConsPct
                                     )
                                     snackbarHostState.showSnackbar(savedMsg)
                                 }

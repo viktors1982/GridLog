@@ -53,6 +53,7 @@ import com.gridlog.energy.ui.KpiTile
 import com.gridlog.energy.ui.SectionCard
 import com.gridlog.energy.ui.components.CopTemperatureChart
 import com.gridlog.energy.ui.components.HeatingFuelComparisonBars
+import com.gridlog.energy.ui.formatEur
 import com.gridlog.energy.ui.theme.GridColors
 import com.gridlog.energy.ui.toHeatingInputs
 import kotlinx.coroutines.launch
@@ -77,6 +78,8 @@ fun HeatCopScreen(
     var baseTempStr by remember(settings.hddBaseTempC) { mutableStateOf(String.format(Locale.US, "%.1f", settings.hddBaseTempC)) }
     var elecStr by remember(settings.electricityTariffEurPerKwh) { mutableStateOf(String.format(Locale.US, "%.3f", settings.electricityTariffEurPerKwh)) }
     var gasStr by remember(settings.gasPriceEurPerM3) { mutableStateOf(String.format(Locale.US, "%.2f", settings.gasPriceEurPerM3)) }
+    var gasEffStr by remember(settings.gasBoilerEfficiencyPct) { mutableStateOf(String.format(Locale.US, "%.0f", settings.gasBoilerEfficiencyPct)) }
+    var gasCalStr by remember(settings.gasCalorificKwhPerM3) { mutableStateOf(String.format(Locale.US, "%.2f", settings.gasCalorificKwhPerM3)) }
     var districtStr by remember(settings.districtHeatEurPerMwh) { mutableStateOf(String.format(Locale.US, "%.1f", settings.districtHeatEurPerMwh)) }
     var demandStr by remember(settings.annualThermalDemandKwh) { mutableStateOf(String.format(Locale.US, "%.0f", settings.annualThermalDemandKwh)) }
 
@@ -124,7 +127,7 @@ fun HeatCopScreen(
                         KpiTile(
                             label = stringResource(R.string.heat_kpi_hdd),
                             value = String.format(Locale.US, "%.0f", report.totalHdd),
-                            subtitle = String.format(Locale.US, "Base %.0f°C", settings.hddBaseTempC),
+                            subtitle = stringResource(R.string.heat_base_sub, settings.hddBaseTempC),
                             valueColor = GridColors.Sky,
                             modifier = Modifier.weight(1f)
                         )
@@ -139,9 +142,9 @@ fun HeatCopScreen(
                         )
                         KpiTile(
                             label = stringResource(R.string.heat_kpi_savings),
-                            value = String.format(Locale.US, "€%.0f/yr", report.heatPumpSavingsVsGasEur),
-                            subtitle = String.format(Locale.US, "€%.0f vs Direct", report.heatPumpSavingsVsDirectElecEur),
-                            valueColor = GridColors.Emerald,
+                            value = "${formatEur(report.heatPumpSavingsVsGasEur, 0)}/yr",
+                            subtitle = stringResource(R.string.heat_vs_direct_sub, formatEur(report.heatPumpSavingsVsDirectElecEur, 0)),
+                            valueColor = if (report.heatPumpSavingsVsGasEur >= 0.0) GridColors.Emerald else GridColors.RedAlert,
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -227,7 +230,7 @@ fun HeatCopScreen(
                             OutlinedTextField(
                                 value = baseTempStr,
                                 onValueChange = { baseTempStr = it },
-                                label = { Text("HDD Base (°C)", fontSize = 10.sp) },
+                                label = { Text(stringResource(R.string.heat_field_base_temp), fontSize = 10.sp) },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                 singleLine = true,
                                 modifier = Modifier.weight(1f)
@@ -235,7 +238,7 @@ fun HeatCopScreen(
                             OutlinedTextField(
                                 value = elecStr,
                                 onValueChange = { elecStr = it },
-                                label = { Text("Elec (€/kWh)", fontSize = 10.sp) },
+                                label = { Text(stringResource(R.string.heat_field_elec_tariff), fontSize = 10.sp) },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                 singleLine = true,
                                 modifier = Modifier.weight(1f)
@@ -245,7 +248,7 @@ fun HeatCopScreen(
                             OutlinedTextField(
                                 value = gasStr,
                                 onValueChange = { gasStr = it },
-                                label = { Text("Gas (€/m³)", fontSize = 10.sp) },
+                                label = { Text(stringResource(R.string.heat_field_gas_price), fontSize = 10.sp) },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                 singleLine = true,
                                 modifier = Modifier.weight(1f)
@@ -253,7 +256,25 @@ fun HeatCopScreen(
                             OutlinedTextField(
                                 value = districtStr,
                                 onValueChange = { districtStr = it },
-                                label = { Text("District (€/MWh)", fontSize = 10.sp) },
+                                label = { Text(stringResource(R.string.heat_field_district), fontSize = 10.sp) },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                value = gasEffStr,
+                                onValueChange = { gasEffStr = it },
+                                label = { Text(stringResource(R.string.heat_field_gas_eff), fontSize = 10.sp) },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                            OutlinedTextField(
+                                value = gasCalStr,
+                                onValueChange = { gasCalStr = it },
+                                label = { Text(stringResource(R.string.heat_field_gas_cal), fontSize = 10.sp) },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                 singleLine = true,
                                 modifier = Modifier.weight(1f)
@@ -262,7 +283,7 @@ fun HeatCopScreen(
                         OutlinedTextField(
                             value = demandStr,
                             onValueChange = { demandStr = it },
-                            label = { Text("Annual Thermal Demand (kWh_th/yr)", fontSize = 10.sp) },
+                            label = { Text(stringResource(R.string.heat_field_demand), fontSize = 10.sp) },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
@@ -273,8 +294,10 @@ fun HeatCopScreen(
                                     container.settingsRepository.updateHeatingTariffs(
                                         hddBaseTempC = baseTempStr.replace(',', '.').toDoubleOrNull() ?: settings.hddBaseTempC,
                                         gasPriceEurPerM3 = gasStr.replace(',', '.').toDoubleOrNull() ?: settings.gasPriceEurPerM3,
-                                        gasCalorificKwhPerM3 = settings.gasCalorificKwhPerM3,
-                                        gasBoilerEfficiencyPct = settings.gasBoilerEfficiencyPct,
+                                        gasCalorificKwhPerM3 = gasCalStr.replace(',', '.').toDoubleOrNull()
+                                            ?: settings.gasCalorificKwhPerM3,
+                                        gasBoilerEfficiencyPct = gasEffStr.replace(',', '.').toDoubleOrNull()
+                                            ?: settings.gasBoilerEfficiencyPct,
                                         districtHeatEurPerMwh = districtStr.replace(',', '.').toDoubleOrNull()
                                             ?: settings.districtHeatEurPerMwh,
                                         electricityTariffEurPerKwh = elecStr.replace(',', '.').toDoubleOrNull()
@@ -335,7 +358,8 @@ private fun AddHeatingPeriodDialog(
                     value = tempStr,
                     onValueChange = { tempStr = it },
                     label = { Text(stringResource(R.string.heat_field_temp)) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    // Use Text keyboard so '-' sign is always accessible for negative Baltic winter temperatures
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
                     singleLine = true
                 )
                 OutlinedTextField(

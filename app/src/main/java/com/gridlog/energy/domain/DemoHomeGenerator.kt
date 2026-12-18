@@ -128,15 +128,26 @@ object DemoHomeGenerator {
             }
         )
 
-        // Meter 1: Solar PV 8 kWp Export — seasonal Baltic curve
-        val solarValues = listOf(12400.0, 12510.0, 12695.0, 13040.0, 13580.0, 14340.0, 15210.0)
-        val solarReadings = elecDates.zip(solarValues).mapIndexed { idx, (daysAgo, v) ->
+        // Meter 1: Solar PV 8 kWp Export — dynamically scaled to Riga clear-sky physics for each actual month
+        val rigaConfig = SolarArrayConfig()
+        val clearSkyByMonth = SolarPvEngine.computeMonthlyEnvelope(rigaConfig, today.year)
+            .associate { it.month to it.clearSkyKwh }
+        val cloudFactors = listOf(0.58, 0.63, 0.66, 0.61, 0.68, 0.64)
+        var cumulativeSolarExport = 12400.0
+        val solarReadings = elecDates.mapIndexed { idx, daysAgo ->
             val (d, ms) = dateAgo(daysAgo)
+            if (idx > 0) {
+                val month = today.minusDays(daysAgo).monthValue
+                val clearSkyMo = clearSkyByMonth[month] ?: 400.0
+                val monthlyExport = (clearSkyMo * cloudFactors[(idx - 1) % cloudFactors.size] * 0.62)
+                    .coerceAtLeast(25.0)
+                cumulativeSolarExport += kotlin.math.round(monthlyExport * 10.0) / 10.0
+            }
             MeterReadingEntity(
                 meterId = 0,
                 timestampMs = ms,
                 dateIso = d,
-                readingValue = v,
+                readingValue = cumulativeSolarExport,
                 notes = if (idx == 0) "Inverter export counter" else "Monthly net-billing export",
                 source = ReadingSource.DEMO
             )

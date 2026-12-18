@@ -197,11 +197,19 @@ object SpotTariffEngine {
             val foundTime = firstCells.indexOfFirst {
                 it.contains("time") || it.contains("date") || it.contains("laiks") || it.contains("timestamp") || it.contains("mtu")
             }
-            val foundPrice = firstCells.indexOfFirst {
-                it.contains("price") || it.contains("cena") || it.contains("eur") || it.contains("ct") || it.contains("spot")
-            }
             if (foundTime >= 0) timeCol = foundTime
-            if (foundPrice >= 0 && foundPrice != timeCol) priceCol = foundPrice
+            val foundPrice = firstCells.indices.firstOrNull { idx ->
+                idx != timeCol && (
+                    firstCells[idx].contains("price") ||
+                        firstCells[idx].contains("cena") ||
+                        firstCells[idx].contains("eur") ||
+                        firstCells[idx].contains("ct/") ||
+                        firstCells[idx].contains("cent") ||
+                        firstCells[idx].contains("snt") ||
+                        firstCells[idx].contains("spot")
+                    )
+            } ?: -1
+            if (foundPrice >= 0) priceCol = foundPrice
 
             val priceHeader = firstCells.getOrElse(priceCol) { "" }
             unitScaleToEurMwh = when {
@@ -285,6 +293,25 @@ object SpotTariffEngine {
         }
 
         return SpotParseResult(slots = slots, detectedMtuMinutes = detectedMtu)
+    }
+
+    /**
+     * Selects a current-centered display slice (up to [maxSlots]) for chart & Story Card rendering
+     * so multi-day datasets always show today/upcoming slots rather than yesterday's tail.
+     */
+    fun selectDisplayWindow(
+        slots: List<SlotPriceBreakdown>,
+        nowEpochSec: Long,
+        maxSlots: Int = 96
+    ): List<SlotPriceBreakdown> {
+        if (slots.size <= maxSlots) return slots
+        val curIdx = slots.indexOfFirst {
+            nowEpochSec in it.startEpochSec until (it.startEpochSec + it.durationMinutes * 60L)
+        }.takeIf { it >= 0 }
+            ?: slots.indexOfFirst { it.startEpochSec >= nowEpochSec }.takeIf { it >= 0 }
+            ?: (slots.size - maxSlots)
+        val startIdx = (curIdx - 8).coerceIn(0, slots.size - maxSlots)
+        return slots.subList(startIdx, startIdx + maxSlots)
     }
 
     /**
@@ -521,8 +548,13 @@ object SpotTariffEngine {
         return out
     }
 
+    private val intervalRangeSeparator = Regex("""\s+[–—-]\s+""")
+
     private fun parseTimestampEpochSec(raw: String, zoneId: ZoneId): Long? {
-        val s = raw.trim().removeSurrounding("\"")
+        val rawCleaned = raw.trim().removeSurrounding("\"")
+        if (rawCleaned.isEmpty()) return null
+        // Support ENTSO-E / Nord Pool interval ranges such as "15.10.2025 00:00 - 15.10.2025 00:15"
+        val s = rawCleaned.split(intervalRangeSeparator, limit = 2).first().trim()
         if (s.isEmpty()) return null
         // Pure epoch seconds or milliseconds
         s.toLongOrNull()?.let { num ->

@@ -8,6 +8,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.net.InetAddress
+import java.net.URI
 import java.time.LocalDate
 import java.time.ZoneOffset
 
@@ -153,5 +155,33 @@ class LanTelemetryBridgeTest {
         assertEquals(1, elecSummary.swapCount)
         val waterLeak = UtilityMeterEngine.detectSilentLeakOrStandbyDrift(metersWithIds[3], allReadings)
         assertNotNull("Demo cold water meter should demonstrate a silent leak alert", waterLeak)
+    }
+
+    @Test
+    fun `parses Shelly Pro EM-50 em1 payload and pins resolved private IPs against DNS rebinding`() {
+        val em50Json = """
+            {
+              "em1:0": { "act_power": 985.5, "voltage": 230.8, "current": 4.3 },
+              "em1data:0": { "total_act_energy": 245600.0, "total_act_ret_energy": 88200.0 }
+            }
+        """.trimIndent()
+        val parsed = LanTelemetryBridge.parseShellyGen2Status(em50Json).getOrThrow()
+        assertEquals("Shelly Pro EM", parsed.label)
+        assertEquals(985.5, parsed.powerW!!, 1e-6)
+        assertEquals(245.6, parsed.totalEnergyKwh!!, 1e-6)
+        assertEquals(88.2, parsed.exportEnergyKwh!!, 1e-6)
+
+        // Verify IP-pinned connection URL preserves scheme, port, path, and query while eliminating hostname re-lookup
+        val pinnedV4 = LanTelemetryBridge.buildPinnedLanUrl(
+            URI("http://homeassistant.local:8123/api/states/sensor.grid?fmt=json"),
+            InetAddress.getByName("192.168.1.42")
+        )
+        assertEquals("http://192.168.1.42:8123/api/states/sensor.grid?fmt=json", pinnedV4)
+
+        val pinnedV6 = LanTelemetryBridge.buildPinnedLanUrl(
+            URI("http://shelly.local/rpc/Shelly.GetStatus"),
+            InetAddress.getByName("fd12:3456:789a::1")
+        )
+        assertEquals("http://[fd12:3456:789a:0:0:0:0:1]/rpc/Shelly.GetStatus", pinnedV6)
     }
 }

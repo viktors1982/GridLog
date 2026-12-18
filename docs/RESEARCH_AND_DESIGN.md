@@ -29,7 +29,7 @@ GridLog follows the **Log Suite** offline-first Clean Architecture pattern with 
    Given chronological intervals $i = 1 \dots n$ ($n \ge 4$), historical baseline median $m = \operatorname{median}(r_1 \dots r_{n-2})$ is compared against the latest 2 consecutive intervals $(r_{n-1}, r_n)$. An alert fires only when **all** recent intervals exceed $k \cdot m$ ($k = 1.35$ for water, $1.40$ for electricity/gas) AND absolute daily excess exceeds the utility noise floor ($0.05\text{ m}^3/\text{day}$ water, $1.0\text{ kWh/day}$ electricity), eliminating single-day false positives.
 4. **SHA-256 Hash-Chained Billing Dispute Audit**:
    Each reading row $i$ computes:
-   $$H_i = \operatorname{SHA-256}(H_{i-1} \mid \text{serial} \mid \text{dateIso} \mid \text{tsMs} \mid R_i \mid \text{isSwap} \mid R_{\text{final}} \mid \Delta_i \mid \text{photoUri})$$
+   $$H_i = \operatorname{SHA-256}(H_{i-1} \mid \text{serial} \mid \text{dateIso} \mid \text{tsMs} \mid R_i \mid \text{isSwap} \mid R_{\text{final}} \mid \text{isRollover} \mid \Delta_i \mid \text{photoUri} \mid \text{notes})$$
    starting from $H_0 = \text{"GRIDLOG-GENESIS-V1"}$, sealed by $H_{\text{root}} = \operatorname{SHA-256}(\text{"ROOT"} \mid \text{serial} \mid n \mid H_n)$.
 
 ### 2.2 15-Minute EU SDAC Spot-Price Optimizer (`SpotTariffEngine`)
@@ -57,5 +57,5 @@ GridLog follows the **Log Suite** offline-first Clean Architecture pattern with 
 ### 2.5 LAN Bridge SSRF Threat Model (`LanTelemetryBridge`)
 1. Opt-in switch (`lanBridgeOptIn`) defaults to `false` and throws `NetworkOptInRequiredException` before parsing or opening sockets.
 2. Pre-flight URI validation permits only `http`/`https`, forbids embedded credentials, rejects loopback (`localhost`, `127.0.0.0/8`, `::1`, `0.0.0.0`), rejects AWS/GCP/Azure link-local metadata (`169.254.169.254`), rejects all public IPv4/IPv6 ranges and non-`.local` domains.
-3. Pre-connect DNS resolution verifies **every** returned `InetAddress` satisfies `isAllowedPrivateInetAddress`, mitigating DNS rebinding.
+3. Pre-connect DNS resolution verifies **every** returned `InetAddress` satisfies `isAllowedPrivateInetAddress` and pins the validated IP address directly into the connection URL (with explicit `Host` header and TLS SNI for `.local` HTTPS), eliminating DNS-rebinding TOCTOU.
 4. `HttpURLConnection.instanceFollowRedirects = false` prevents a malicious LAN endpoint from redirecting to a public internet server, and payload size is hard-capped at `512 KB`.

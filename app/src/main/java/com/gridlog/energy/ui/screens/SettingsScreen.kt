@@ -24,6 +24,8 @@ import androidx.compose.material.icons.filled.Router
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -32,6 +34,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -41,6 +44,8 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -100,6 +105,7 @@ fun SettingsScreen(
     var lanKind by remember(settings.lanDeviceKind) { mutableStateOf(settings.lanDeviceKind) }
     var lanUrl by remember(settings.lanDeviceUrl) { mutableStateOf(settings.lanDeviceUrl) }
     var lanHaToken by remember(settings.lanHaToken) { mutableStateOf(settings.lanHaToken) }
+    var showHaToken by remember { mutableStateOf(false) }
     var lastLanSnap by remember { mutableStateOf<LanTelemetrySnapshot?>(null) }
 
     var vatStr by remember(settings.vatRatePct) { mutableStateOf(String.format(Locale.US, "%.1f", settings.vatRatePct)) }
@@ -112,10 +118,17 @@ fun SettingsScreen(
     var showClearConfirm by remember { mutableStateOf(false) }
 
     val urlValidation = remember(lanUrl) { LanTelemetryBridge.validateLanUrl(lanUrl) }
+    val ledgerLogInstalled = remember(context) {
+        val pm = context.packageManager
+        listOf("com.ledgerlog.finance", "com.ledgerlog.finance.debug").any { pkg ->
+            runCatching { pm.getPackageInfo(pkg, 0) }.isSuccess
+        }
+    }
     val savedMsg = stringResource(R.string.settings_saved_msg)
     val demoLoadedMsg = stringResource(R.string.settings_demo_loaded)
     val loghubMissingMsg = stringResource(R.string.settings_loghub_missing)
     val broadcastSentMsg = stringResource(R.string.settings_broadcast_sent)
+    val lanFailMsg = stringResource(R.string.settings_lan_fail)
 
     Scaffold(snackbarHost = { SnackbarHost(snackbarHostState) }) { padding ->
         LazyColumn(
@@ -218,7 +231,7 @@ fun SettingsScreen(
                     OutlinedTextField(
                         value = lanUrl,
                         onValueChange = { lanUrl = it },
-                        label = { Text("Private LAN URL (RFC1918 / .local)", fontSize = 11.sp) },
+                        label = { Text(stringResource(R.string.settings_lan_url_label), fontSize = 11.sp) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -243,7 +256,17 @@ fun SettingsScreen(
                         OutlinedTextField(
                             value = lanHaToken,
                             onValueChange = { lanHaToken = it },
-                            label = { Text("HA Long-Lived Bearer Token (stored locally)", fontSize = 11.sp) },
+                            label = { Text(stringResource(R.string.settings_lan_ha_token), fontSize = 11.sp) },
+                            visualTransformation = if (showHaToken) VisualTransformation.None else PasswordVisualTransformation(),
+                            trailingIcon = {
+                                IconButton(onClick = { showHaToken = !showHaToken }) {
+                                    Icon(
+                                        imageVector = if (showHaToken) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -268,9 +291,11 @@ fun SettingsScreen(
                                     val res = container.repository.pollLanTelemetry()
                                     res.onSuccess { snap ->
                                         lastLanSnap = snap
-                                        snackbarHostState.showSnackbar("LAN OK: ${snap.label}")
+                                        snackbarHostState.showSnackbar(
+                                            context.getString(R.string.settings_lan_ok_fmt, snap.label)
+                                        )
                                     }.onFailure { err ->
-                                        snackbarHostState.showSnackbar(err.message ?: "LAN poll failed")
+                                        snackbarHostState.showSnackbar(err.message ?: lanFailMsg)
                                     }
                                 }
                             },
@@ -322,17 +347,47 @@ fun SettingsScreen(
                                     fontSize = 11.sp
                                 )
                                 val elecMeter = meters.firstOrNull { it.type == MeterType.ELECTRICITY_IMPORT }
+                                    ?: meters.firstOrNull { it.type == MeterType.ELECTRICITY_DUAL_DAY }
+                                val exportMeter = meters.firstOrNull { it.type == MeterType.SOLAR_PV_EXPORT }
                                 if (snap.totalEnergyKwh != null && elecMeter != null) {
-                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Spacer(modifier = Modifier.height(4.dp))
                                     TextButton(
                                         onClick = {
                                             scope.launch {
                                                 container.repository.recordLanEnergyReading(elecMeter.id, snap)
-                                                snackbarHostState.showSnackbar("Logged ${String.format(Locale.US, "%.2f", snap.totalEnergyKwh)} kWh to ${elecMeter.name}")
+                                                snackbarHostState.showSnackbar(
+                                                    context.getString(
+                                                        R.string.settings_lan_logged_fmt,
+                                                        snap.totalEnergyKwh,
+                                                        elecMeter.name
+                                                    )
+                                                )
                                             }
                                         }
                                     ) {
                                         Text(stringResource(R.string.settings_lan_log_meter), fontSize = 11.sp)
+                                    }
+                                }
+                                if (snap.exportEnergyKwh != null && exportMeter != null) {
+                                    TextButton(
+                                        onClick = {
+                                            scope.launch {
+                                                container.repository.recordLanEnergyReading(
+                                                    exportMeter.id,
+                                                    snap,
+                                                    overrideEnergyKwh = snap.exportEnergyKwh
+                                                )
+                                                snackbarHostState.showSnackbar(
+                                                    context.getString(
+                                                        R.string.settings_lan_logged_fmt,
+                                                        snap.exportEnergyKwh,
+                                                        exportMeter.name
+                                                    )
+                                                )
+                                            }
+                                        }
+                                    ) {
+                                        Text(stringResource(R.string.settings_lan_log_export), fontSize = 11.sp)
                                     }
                                 }
                             }
@@ -349,7 +404,7 @@ fun SettingsScreen(
                             OutlinedTextField(
                                 value = vatStr,
                                 onValueChange = { vatStr = it },
-                                label = { Text("VAT (%)", fontSize = 10.sp) },
+                                label = { Text(stringResource(R.string.settings_tariff_vat), fontSize = 10.sp) },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                 singleLine = true,
                                 modifier = Modifier.weight(1f)
@@ -357,7 +412,7 @@ fun SettingsScreen(
                             OutlinedTextField(
                                 value = distStr,
                                 onValueChange = { distStr = it },
-                                label = { Text("Grid (€/kWh)", fontSize = 10.sp) },
+                                label = { Text(stringResource(R.string.settings_tariff_grid), fontSize = 10.sp) },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                 singleLine = true,
                                 modifier = Modifier.weight(1f)
@@ -367,15 +422,15 @@ fun SettingsScreen(
                             OutlinedTextField(
                                 value = marginStr,
                                 onValueChange = { marginStr = it },
-                                label = { Text("Margin (€/kWh)", fontSize = 10.sp) },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                label = { Text(stringResource(R.string.settings_tariff_margin), fontSize = 10.sp) },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
                                 singleLine = true,
                                 modifier = Modifier.weight(1f)
                             )
                             OutlinedTextField(
                                 value = fixedStr,
                                 onValueChange = { fixedStr = it },
-                                label = { Text("Fixed (€/mo)", fontSize = 10.sp) },
+                                label = { Text(stringResource(R.string.settings_tariff_fixed), fontSize = 10.sp) },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                 singleLine = true,
                                 modifier = Modifier.weight(1f)
@@ -436,6 +491,14 @@ fun SettingsScreen(
                         Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(stringResource(R.string.meters_export_ledgerlog), fontSize = 11.sp)
+                    }
+                    if (ledgerLogInstalled) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = stringResource(R.string.settings_ledgerlog_detected),
+                            fontSize = 10.sp,
+                            color = GridColors.Emerald
+                        )
                     }
 
                     Spacer(modifier = Modifier.height(10.dp))

@@ -16,7 +16,7 @@ Home energy apps typically lock spot prices behind cloud accounts, fail when a m
 ### Key Capabilities
 
 #### 1. Multi-Utility Meter Ledger & Leak Guard (`UtilityMeterEngine`)
-- **8 Utility Meter Types** — Electricity Import (`kWh`), Dual-Tariff Day/Night (`T1`/`T2`), Solar PV Export (`kWh`), Cold Water (`m³`), Hot Water (`m³`), Natural Gas (`m³`), and Heat-Pump Thermal (`kWh`).
+- **9 Utility Meter Types** — Electricity Import (`kWh`), Dual-Tariff Day/Night (`T1`/`T2`), Solar PV Export (`kWh`), Solar PV Gross Generation (`kWh`), Cold Water (`m³`), Hot Water (`m³`), Natural Gas (`m³`), and Heat-Pump Thermal (`kWh`).
 - **Exact Odometer Rollover Continuity** — configurable dial digits (`0` = digital non-wrapping, `5` = `00000–99999`), turning `99999 → 00042` into exact `43.0` units with zero negative spikes.
 - **Physical Meter Replacement Continuity** — records `oldMeterFinalReading` + `newInitialReading` + `newMeterSerial` so lifetime consumption and monthly utility bills never break when Sadales tīkls or Rīgas ūdens swaps a meter.
 - **Fat-Finger Jump Guard** — alerts for confirmation whenever a new reading implies `> 3×` your rolling daily average (or an unexpected decrease on a digital meter).
@@ -26,7 +26,7 @@ Home energy apps typically lock spot prices behind cloud accounts, fail when a m
 #### 2. 15-Minute EU / Baltic Spot-Price Tariff Optimizer (`SpotTariffEngine` & `EleringSpotClient`)
 - **Native 15-Minute MTU (96 slots/day) + Backward-Compatible Hourly (24 slots/day)** — full support for Europe's SDAC 15-minute spot market and mixed transition boundaries.
 - **Keyless Estonian TSO Elering API (Opt-In, OFF by default)** — fetches live `LV`, `LT`, `EE`, and `FI` day-ahead Nord Pool prices over strict HTTPS (`https://dashboard.elering.ee/api/nps/price`) with zero API keys or accounts.
-- **Exact VAT + Distribution + Negative-Price Itemization** — converts `€/MWh → €/kWh`, adds configurable **VAT `%`** (LV `21%`, LT `21%`, EE `22%`, FI `25.5%`), **Sadales tīkls distribution tariff**, and supplier margin with explicit negative-spot VAT handling.
+- **Exact VAT + Distribution + Negative-Price Itemization** — converts `€/MWh → €/kWh`, adds configurable **VAT `%`** (LV `21%`, LT `21%`, EE `24%`, FI `25.5%`), **Sadales tīkls distribution tariff**, and supplier margin with explicit negative-spot VAT handling.
 - **Cheapest Contiguous Load Window Finder** — finds the exact cheapest continuous window (`15m..12h`, presets for EV `4h`, Dishwasher `2h`, Boiler `1.5h`, Heat Pump `3h`) without bridging timestamp gaps, showing exact `€` & `%` savings vs running now or at peak.
 - **100% Offline CSV Importer & Built-In 96-Slot Baltic Duck-Curve Simulator** — includes negative midday solar trough (`-18.5 €/MWh`) and evening peak (`~208 €/MWh`).
 
@@ -40,7 +40,7 @@ Home energy apps typically lock spot prices behind cloud accounts, fail when a m
 - **4-Fuel Thermal Cost Comparison (`ct / kWh_th` & `€/yr`)** — compares **Heat Pump** vs **District Heating (Rīgas Siltums)** vs **Natural Gas Condensing Boiler** vs **Direct Electric** using your real tariffs.
 
 #### 5. Opt-In Private-LAN Bridge, `LedgerLog` Export & Local Tasker Broadcasts (`LanTelemetryBridge` & `AutomationBroadcastEmitter`)
-- **Strict RFC1918 / `.local` SSRF Guard** — Shelly Gen2/3 (`/rpc/Shelly.GetStatus`: `switch:0`, `pm1:0`, Pro 3EM `em:0` + `emdata:0`) and Home Assistant local REST sensor parsers strictly reject public internet IPs/domains, `localhost`/loopback, cloud metadata (`169.254.169.254`), redirects, and DNS rebinding — and remain **OFF by default**.
+- **Strict RFC1918 / `.local` SSRF Guard** — Shelly Gen2/3 (`/rpc/Shelly.GetStatus`: `switch:0`, `pm1:0`, Pro EM `em1:0` + `em1data:0`, Pro 3EM `em:0` + `emdata:0`) and Home Assistant local REST sensor parsers strictly reject public internet IPs/domains, `localhost`/loopback, cloud metadata (`169.254.169.254`), redirects, and DNS rebinding (via IP-pinned sockets) — and remain **OFF by default**.
 - **Offline `LedgerLog` Synergy Export** — generates Baltic semicolon-delimited CSV (`Date;Counterparty;Category;Amount;Currency;Description`) directly importable into **LedgerLog** (`com.ledgerlog.finance`).
 - **Local Offline Automation Broadcasts** — matching `VoltLog`'s intent pattern (`ACTION_CHEAP_WINDOW_ALERT`, `ACTION_NEGATIVE_PRICE_ALERT`, `ACTION_LEAK_OR_SPIKE_ALERT`) for Tasker / MacroDroid / Home Assistant Companion with zero internet.
 

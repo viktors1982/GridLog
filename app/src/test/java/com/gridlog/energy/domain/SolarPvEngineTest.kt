@@ -1,9 +1,15 @@
 package com.gridlog.energy.domain
 
+import com.gridlog.energy.data.local.MeterEntity
+import com.gridlog.energy.data.local.MeterReadingEntity
+import com.gridlog.energy.data.model.BiddingZone
+import com.gridlog.energy.data.model.MeterType
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
+import java.time.ZoneOffset
 
 class SolarPvEngineTest {
 
@@ -64,5 +70,63 @@ class SolarPvEngineTest {
         assertEquals(72.0, report.directAvoidedCostEur, 1e-6)
         assertEquals(42.0, report.netBillingCreditEur, 1e-6)
         assertEquals(114.0, report.totalSolarValueEur, 1e-6)
+    }
+
+    @Test
+    fun `winter overcast 28 pct is not misclassified as snow outage while 12 pct is`() {
+        val (_, decOvercast) = SolarPvEngine.diagnoseAnomaly(actualKwh = 28.0, expectedClearSkyKwh = 100.0, month = 12)
+        assertEquals(SolarAnomalyStatus.SHADING_OR_CLIPPING, decOvercast)
+
+        val (_, summerOutage) = SolarPvEngine.diagnoseAnomaly(actualKwh = 28.0, expectedClearSkyKwh = 100.0, month = 7)
+        assertEquals(SolarAnomalyStatus.SNOW_OR_INVERTER_OUTAGE, summerOutage)
+
+        val (_, winterSnow) = SolarPvEngine.diagnoseAnomaly(actualKwh = 12.0, expectedClearSkyKwh = 100.0, month = 12)
+        assertEquals(SolarAnomalyStatus.SNOW_OR_INVERTER_OUTAGE, winterSnow)
+    }
+
+    @Test
+    fun `buildReportFromMeters computes exact measured self-consumption and avoids multi-year double count`() {
+        val dayMs = 86_400_000L
+        val grossMeter = MeterEntity(id = 1L, name = "Inverter Gross", type = MeterType.SOLAR_PV_GENERATION, unitPriceEur = 0.0)
+        val exportMeter = MeterEntity(id = 2L, name = "Grid Export", type = MeterType.SOLAR_PV_EXPORT, unitPriceEur = 0.068)
+        // Gross generated 1000 kWh in June, exported 300 kWh -> exact 70% self-consumption!
+        val readings = listOf(
+            MeterReadingEntity(id = 1, meterId = 1, timestampMs = 0L, dateIso = "2026-06-01", readingValue = 5000.0),
+            MeterReadingEntity(id = 2, meterId = 1, timestampMs = 30 * dayMs, dateIso = "2026-06-30", readingValue = 6000.0),
+            MeterReadingEntity(id = 3, meterId = 2, timestampMs = 0L, dateIso = "2026-06-01", readingValue = 2000.0),
+            MeterReadingEntity(id = 4, meterId = 2, timestampMs = 30 * dayMs, dateIso = "2026-06-30", readingValue = 2300.0)
+        )
+        val rep = SolarPvEngine.buildReportFromMeters(
+            config = rigaSouth,
+            meters = listOf(grossMeter, exportMeter),
+            readings = readings,
+            importTariffEurPerKwh = 0.20,
+            exportFeedInEurPerKwh = 0.07,
+            date = LocalDate.of(2026, 6, 30),
+            zoneId = ZoneOffset.UTC
+        )
+        assertTrue(rep.isMeasuredFromGrossMeter)
+        assertEquals(70.0, rep.selfConsumptionPct, 1e-6)
+        assertEquals(700.0, rep.selfConsumedKwh, 1e-6)
+        assertEquals(300.0, rep.exportedKwh, 1e-6)
+
+        // DemoHomeGenerator in December must NEVER exceed 100% of clear-sky physics envelope!
+        val winterDemo = DemoHomeGenerator.generate(today = LocalDate.of(2026, 12, 18), zone = BiddingZone.LV, zoneId = ZoneOffset.UTC)
+        val demoMeters = winterDemo.meters.mapIndexed { idx, m -> m.copy(id = (idx + 1).toLong()) }
+        val demoReadings = winterDemo.readingsByMeterIndex.flatMap { (idx, list) -> list.map { it.copy(meterId = (idx + 1).toLong()) } }
+        val winterReport = SolarPvEngine.buildReportFromMeters(
+            config = rigaSouth,
+            meters = demoMeters,
+            readings = demoReadings,
+            importTariffEurPerKwh = 0.175,
+            exportFeedInEurPerKwh = 0.068,
+            date = LocalDate.of(2026, 12, 18),
+            zoneId = ZoneOffset.UTC
+        )
+        assertFalse(winterReport.isMeasuredFromGrossMeter)
+        assertTrue(
+            "Winter demo performance ratio must be physically <= 95% of clear-sky (was ${winterReport.performanceRatioPct}%)",
+            winterReport.performanceRatioPct in 45.0..95.0
+        )
     }
 }

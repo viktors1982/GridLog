@@ -25,6 +25,7 @@
     <string name="meter_type_elec_day">Electricity Day (T1)</string>
     <string name="meter_type_elec_night">Electricity Night (T2)</string>
     <string name="meter_type_solar_export">Solar PV Export</string>
+    <string name="meter_type_solar_generation">Solar PV Generation (Gross)</string>
     <string name="meter_type_cold_water">Cold Water</string>
     <string name="meter_type_hot_water">Hot Water</string>
     <string name="meter_type_gas">Natural Gas</string>
@@ -58,9 +59,24 @@
     <string name="spot_load_sim">Load 96-Slot Sim</string>
     <string name="spot_share_card">Share 1080×1350 Energy Card PNG</string>
     <string name="spot_elering_optin_needed">Elering API is OFF (Offline-First). Enable it in LAN &amp; Set tab.</string>
-    <string name="spot_elering_ok">Loaded %1$d slots (%2$dm MTU) from Elering (%3$s)</string>
-    <string name="spot_csv_ok">Imported %1$d spot slots (%2$dm MTU) from CSV</string>
-    <string name="spot_sim_ok">Loaded %1$d simulated 15-min Baltic spot slots</string>
+    <plurals name="spot_elering_ok">
+        <item quantity="one">Loaded %1$d slot (%2$dm MTU) from Elering (%3$s)</item>
+        <item quantity="other">Loaded %1$d slots (%2$dm MTU) from Elering (%3$s)</item>
+    </plurals>
+    <plurals name="spot_csv_ok">
+        <item quantity="one">Imported %1$d spot slot (%2$dm MTU) from CSV</item>
+        <item quantity="other">Imported %1$d spot slots (%2$dm MTU) from CSV</item>
+    </plurals>
+    <plurals name="spot_sim_ok">
+        <item quantity="one">Loaded %1$d simulated 15-min Baltic spot slot</item>
+        <item quantity="other">Loaded %1$d simulated 15-min Baltic spot slots</item>
+    </plurals>
+    <string name="spot_csv_read_error">Could not read CSV file</string>
+    <string name="spot_csv_no_rows">No valid spot rows found</string>
+    <string name="spot_elering_fail">Elering fetch failed</string>
+    <string name="spot_breakdown_fmt">Spot: %1$.2f €/MWh (%2$.2f ct) · Margin: %3$.2f ct · Grid: %4$.2f ct · VAT(%5$.1f%%): %6$.2f ct</string>
+    <string name="spot_window_cost_fmt">Energy: %1$.2f kWh · Window: %2$s · Now: %3$s</string>
+    <string name="spot_window_savings_fmt">Savings %1$s: %2$s (%3$.1f%%) · vs Peak: %4$s</string>
 
     <!-- Meters & Leaks Tab -->
     <string name="meters_title">Utility Meters &amp; Leak Guard</string>
@@ -94,6 +110,18 @@
     <string name="meters_field_fixed_fee">Fixed Monthly Fee (€)</string>
     <string name="meters_field_value">Meter Reading Value</string>
     <string name="meters_field_notes">Notes</string>
+    <string name="meters_field_date">Reading Date (YYYY-MM-DD)</string>
+    <string name="meters_all_properties">All Properties</string>
+    <string name="meters_leak_title_fmt">%1$s: +%2$.0f%% baseline drift</string>
+    <string name="meters_leak_detail_fmt">Median %1$.2f → Recent %2$.2f %3$s/d · Waste %4$.1f %3$s/mo (%5$s)</string>
+    <string name="meters_summary_fmt">Lifetime: %1$.1f %2$s%3$s · Month: %4$.1f %2$s (%5$s) · Avg: %6$.2f/d</string>
+    <string name="meters_counts_fmt">Readings: %1$d · Swaps: %2$d · Rollovers: %3$d · Photos: %4$d</string>
+    <string name="meters_history_toggle">History (%1$d)</string>
+    <string name="meters_delete_title">Delete Meter?</string>
+    <string name="meters_delete_body">Permanently delete \'%1$s\' and all its readings?</string>
+    <string name="meters_delete_confirm">Delete</string>
+    <string name="meters_swap_old_required">Enter old meter final reading for swap continuity</string>
+    <string name="meters_value_nonneg">Reading must be a non-negative number</string>
 
     <!-- Solar PV Tab -->
     <string name="solar_title">Clear-Sky Solar PV Lab</string>
@@ -112,6 +140,22 @@
     <string name="solar_diag_cloudy">Normal Baltic cloud attenuation (%.0f%% of clear-sky).</string>
     <string name="solar_diag_shading">Possible shading, soiling, or inverter clipping (%.0f%% of clear-sky).</string>
     <string name="solar_diag_snow">Alert: Severe drop (%.0f%% of clear-sky) — check snow cover or inverter fault!</string>
+    <string name="solar_peak_sub">Peak %1$.2f kW</string>
+    <string name="solar_array_sub">%1$.1f kWp · %2$.0f° tilt</string>
+    <string name="solar_exp_sub_measured">Measured · Exp %1$.0f kWh</string>
+    <string name="solar_exp_sub_estimated">Est. · Exp %1$.0f kWh</string>
+    <string name="solar_netbill_sub">Net-Bill %1$s</string>
+    <string name="solar_compare_fmt">%1$s PV: %2$.0f kWh vs Clear-Sky Envelope: %3$.0f kWh</string>
+    <string name="solar_measured_tag">Measured</string>
+    <string name="solar_estimated_tag">Estimated</string>
+    <string name="solar_field_lat">Lat (°N)</string>
+    <string name="solar_field_lon">Lon (°E)</string>
+    <string name="solar_field_tilt">Tilt (0–90°)</string>
+    <string name="solar_field_azimuth">Azimuth (180°=S)</string>
+    <string name="solar_field_kwp">Peak kWp</string>
+    <string name="solar_field_loss">Derate Loss %</string>
+    <string name="solar_field_export_rate">Export Net-Billing Rate (€/kWh)</string>
+    <string name="solar_field_self_cons">Est. Self-Consumption % (if no gross PV meter)</string>
 
     <!-- Heat & COP Tab -->
     <string name="heat_title">Heating Degree Days &amp; SCOP Lab</string>
@@ -131,6 +175,17 @@
     <string name="heat_field_temp">Mean Outdoor Temp (°C)</string>
     <string name="heat_field_elec">Electrical Input (kWh)</string>
     <string name="heat_field_thermal">Thermal Output (kWh_th)</string>
+    <string name="heat_base_sub">Base %1$.0f°C</string>
+    <string name="heat_vs_direct_sub">%1$s vs Direct</string>
+    <string name="heat_chart_actual_cop">● Actual COP</string>
+    <string name="heat_chart_ref_carnot">— Ref Carnot</string>
+    <string name="heat_field_base_temp">HDD Base (°C)</string>
+    <string name="heat_field_elec_tariff">Elec (€/kWh)</string>
+    <string name="heat_field_gas_price">Gas (€/m³)</string>
+    <string name="heat_field_district">District (€/MWh)</string>
+    <string name="heat_field_gas_eff">Gas Boiler Eff. (%)</string>
+    <string name="heat_field_gas_cal">Gas Calorific (kWh/m³)</string>
+    <string name="heat_field_demand">Annual Thermal Demand (kWh_th/yr)</string>
 
     <!-- LAN & Settings Tab -->
     <string name="settings_title">LAN Bridge &amp; Privacy Settings</string>
@@ -165,4 +220,15 @@
     <string name="settings_loghub_check">Check Updates via LogHub</string>
     <string name="settings_loghub_missing">LogHub is not installed on this device.</string>
     <string name="settings_saved_msg">Saved!</string>
+    <string name="settings_lan_url_label">Private LAN URL (RFC1918 / .local)</string>
+    <string name="settings_lan_ha_token">HA Long-Lived Bearer Token (stored locally)</string>
+    <string name="settings_lan_ok_fmt">LAN OK: %1$s</string>
+    <string name="settings_lan_fail">LAN poll failed</string>
+    <string name="settings_lan_logged_fmt">Logged %1$.2f kWh to %2$s</string>
+    <string name="settings_lan_log_export">Log Export kWh to Solar Meter</string>
+    <string name="settings_tariff_vat">VAT (%)</string>
+    <string name="settings_tariff_grid">Grid (€/kWh)</string>
+    <string name="settings_tariff_margin">Margin (€/kWh)</string>
+    <string name="settings_tariff_fixed">Fixed (€/mo)</string>
+    <string name="settings_ledgerlog_detected">LedgerLog detected on device — share exported CSV directly.</string>
 </resources>

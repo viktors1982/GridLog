@@ -26,6 +26,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.gridlog.energy.R
 import com.gridlog.energy.domain.CheapestWindowResult
 import com.gridlog.energy.domain.FuelCostComparison
 import com.gridlog.energy.domain.HeatingFuelType
@@ -34,6 +35,8 @@ import com.gridlog.energy.domain.HourlySolarPoint
 import com.gridlog.energy.domain.MonthlySolarYield
 import com.gridlog.energy.domain.MonthlyUtilityTotals
 import com.gridlog.energy.domain.SlotPriceBreakdown
+import com.gridlog.energy.domain.SpotTariffEngine
+import com.gridlog.energy.ui.formatEur
 import com.gridlog.energy.ui.labelRes
 import com.gridlog.energy.ui.theme.GridColors
 import java.time.Instant
@@ -58,16 +61,10 @@ fun SpotTariffBarChart(
     modifier: Modifier = Modifier
 ) {
     if (slots.isEmpty()) return
-    val display = if (slots.size <= 96) {
-        slots
-    } else {
-        val curIdx = slots.indexOfFirst { nowEpochSec in it.startEpochSec until (it.startEpochSec + it.durationMinutes * 60L) }
-            .takeIf { it >= 0 } ?: 0
-        val startIdx = (curIdx - 8).coerceIn(0, slots.size - 96)
-        slots.subList(startIdx, startIdx + 96)
-    }
+    val display = SpotTariffEngine.selectDisplayWindow(slots, nowEpochSec, maxSlots = 96)
     val axisColor = MaterialTheme.colorScheme.outline
     val labelColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val cursorColor = MaterialTheme.colorScheme.onSurface
 
     val maxCt = max(display.maxOf { it.totalCentsPerKwh }.toFloat(), 5f)
     val minCt = min(display.minOf { it.totalCentsPerKwh }.toFloat(), 0f)
@@ -137,10 +134,10 @@ fun SpotTariffBarChart(
                 )
             }
 
-            // Current time vertical cursor
+            // Current time vertical cursor (theme-adaptive so visible in OLED, Dark & Light themes)
             nowX?.let { cx ->
                 drawLine(
-                    color = Color.White,
+                    color = cursorColor,
                     start = Offset(cx, 0f),
                     end = Offset(cx, h),
                     strokeWidth = 2.5f
@@ -229,10 +226,10 @@ fun MonthlyUtilityTrendChart(
                         color = labelColor
                     )
                     Text(
-                        text = String.format(Locale.US, "€%.0f", m.netTotalCostEur),
+                        text = formatEur(m.netTotalCostEur, 0),
                         fontSize = 9.sp,
                         fontFamily = FontFamily.Monospace,
-                        color = GridColors.OrangeBright
+                        color = MaterialTheme.colorScheme.primary
                     )
                 }
             }
@@ -502,9 +499,9 @@ fun CopTemperatureChart(
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(String.format(Locale.US, "%.0f°C", minT), fontSize = 10.sp, fontFamily = FontFamily.Monospace, color = labelColor)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("● Actual COP", fontSize = 10.sp, color = GridColors.SolarOrange)
+                Text(stringResource(R.string.heat_chart_actual_cop), fontSize = 10.sp, color = GridColors.SolarOrange)
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("— Ref Carnot", fontSize = 10.sp, color = GridColors.Slate)
+                Text(stringResource(R.string.heat_chart_ref_carnot), fontSize = 10.sp, color = GridColors.Slate)
             }
             Text(String.format(Locale.US, "+%.0f°C", maxT), fontSize = 10.sp, fontFamily = FontFamily.Monospace, color = labelColor)
         }

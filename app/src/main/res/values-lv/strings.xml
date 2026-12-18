@@ -25,6 +25,7 @@
     <string name="meter_type_elec_day">Elektrība Diena (T1)</string>
     <string name="meter_type_elec_night">Elektrība Nakts (T2)</string>
     <string name="meter_type_solar_export">Saules PV Eksports</string>
+    <string name="meter_type_solar_generation">Saules PV Ražošana (Bruto)</string>
     <string name="meter_type_cold_water">Aukstais ūdens</string>
     <string name="meter_type_hot_water">Karstais ūdens</string>
     <string name="meter_type_gas">Dabasgāze</string>
@@ -58,9 +59,27 @@
     <string name="spot_load_sim">96 interv. simulācija</string>
     <string name="spot_share_card">Dalīties ar 1080×1350 Enerģijas karti PNG</string>
     <string name="spot_elering_optin_needed">Elering API ir IZSLĒGTS (bezsaiste). Ieslēdz to sadaļā LAN / Iest.</string>
-    <string name="spot_elering_ok">Ielādēti %1$d intervāli (%2$dm MTU) no Elering (%3$s)</string>
-    <string name="spot_csv_ok">Importēti %1$d biržas intervāli (%2$dm MTU) no CSV</string>
-    <string name="spot_sim_ok">Ielādēti %1$d simulēti 15 min Baltijas biržas intervāli</string>
+    <plurals name="spot_elering_ok">
+        <item quantity="zero">Ielādēti %1$d intervāli (%2$dm MTU) no Elering (%3$s)</item>
+        <item quantity="one">Ielādēts %1$d intervāls (%2$dm MTU) no Elering (%3$s)</item>
+        <item quantity="other">Ielādēti %1$d intervāli (%2$dm MTU) no Elering (%3$s)</item>
+    </plurals>
+    <plurals name="spot_csv_ok">
+        <item quantity="zero">Importēti %1$d biržas intervāli (%2$dm MTU) no CSV</item>
+        <item quantity="one">Importēts %1$d biržas intervāls (%2$dm MTU) no CSV</item>
+        <item quantity="other">Importēti %1$d biržas intervāli (%2$dm MTU) no CSV</item>
+    </plurals>
+    <plurals name="spot_sim_ok">
+        <item quantity="zero">Ielādēti %1$d simulēti 15 min Baltijas biržas intervāli</item>
+        <item quantity="one">Ielādēts %1$d simulēts 15 min Baltijas biržas intervāls</item>
+        <item quantity="other">Ielādēti %1$d simulēti 15 min Baltijas biržas intervāli</item>
+    </plurals>
+    <string name="spot_csv_read_error">Neizdevās nolasīt CSV failu</string>
+    <string name="spot_csv_no_rows">Netika atrasta neviena derīga biržas rinda</string>
+    <string name="spot_elering_fail">Neizdevās ielādēt Elering datus</string>
+    <string name="spot_breakdown_fmt">Birža: %1$.2f €/MWh (%2$.2f ct) · Uzcen.: %3$.2f ct · Tīkls: %4$.2f ct · PVN(%5$.1f%%): %6$.2f ct</string>
+    <string name="spot_window_cost_fmt">Enerģija: %1$.2f kWh · Logs: %2$s · Tagad: %3$s</string>
+    <string name="spot_window_savings_fmt">Ietaupījums %1$s: %2$s (%3$.1f%%) · pret pīķi: %4$s</string>
 
     <!-- Meters & Leaks Tab -->
     <string name="meters_title">Skaitītāji un Noplūžu Sargs</string>
@@ -94,6 +113,18 @@
     <string name="meters_field_fixed_fee">Fiksētā mēneša maksa (€)</string>
     <string name="meters_field_value">Skaitītāja rādījums</string>
     <string name="meters_field_notes">Piezīmes</string>
+    <string name="meters_field_date">Rādījuma datums (GGGG-MM-DD)</string>
+    <string name="meters_all_properties">Visi īpašumi</string>
+    <string name="meters_leak_title_fmt">%1$s: +%2$.0f%% bāzes novirze</string>
+    <string name="meters_leak_detail_fmt">Mediāna %1$.2f → Pēdējie %2$.2f %3$s/d · Zudums %4$.1f %3$s/mēn (%5$s)</string>
+    <string name="meters_summary_fmt">Kopā: %1$.1f %2$s%3$s · Mēnesis: %4$.1f %2$s (%5$s) · Vid.: %6$.2f/d</string>
+    <string name="meters_counts_fmt">Rādījumi: %1$d · Maiņas: %2$d · Apgriezieni: %3$d · Foto: %4$d</string>
+    <string name="meters_history_toggle">Vēsture (%1$d)</string>
+    <string name="meters_delete_title">Dzēst skaitītāju?</string>
+    <string name="meters_delete_body">Neatgriezeniski dzēst \'%1$s\' un visus tā rādījumus?</string>
+    <string name="meters_delete_confirm">Dzēst</string>
+    <string name="meters_swap_old_required">Ievadi vecā skaitītāja gala rādījumu maiņas nepārtrauktībai</string>
+    <string name="meters_value_nonneg">Rādījumam jābūt nenegatīvam skaitlim</string>
 
     <!-- Solar PV Tab -->
     <string name="solar_title">Skaidru debesu Saules PV laboratorija</string>
@@ -112,6 +143,22 @@
     <string name="solar_diag_cloudy">Normāls Baltijas mākoņainības koeficients (%.0f%% no skaidrām debesīm).</string>
     <string name="solar_diag_shading">Iespējams ēnojums, netīrumi vai invertora ierobežojums (%.0f%%).</string>
     <string name="solar_diag_snow">Brīdinājums: Krass kritums (%.0f%%) — pārbaudi sniegu uz paneļiem vai invertoru!</string>
+    <string name="solar_peak_sub">Pīķis %1$.2f kW</string>
+    <string name="solar_array_sub">%1$.1f kWp · %2$.0f° slīpums</string>
+    <string name="solar_exp_sub_measured">Izmērīts · Eksp. %1$.0f kWh</string>
+    <string name="solar_exp_sub_estimated">Aprēķ. · Eksp. %1$.0f kWh</string>
+    <string name="solar_netbill_sub">Neto %1$s</string>
+    <string name="solar_compare_fmt">%1$s PV: %2$.0f kWh pret skaidro debesu aploksni: %3$.0f kWh</string>
+    <string name="solar_measured_tag">Izmērīts</string>
+    <string name="solar_estimated_tag">Aprēķināts</string>
+    <string name="solar_field_lat">Platums (°N)</string>
+    <string name="solar_field_lon">Garums (°E)</string>
+    <string name="solar_field_tilt">Slīpums (0–90°)</string>
+    <string name="solar_field_azimuth">Azimuts (180°=D)</string>
+    <string name="solar_field_kwp">Jauda kWp</string>
+    <string name="solar_field_loss">Zudumi %</string>
+    <string name="solar_field_export_rate">Eksporta neto tarifs (€/kWh)</string>
+    <string name="solar_field_self_cons">Pašpatēriņš % (ja nav bruto PV skaitītāja)</string>
 
     <!-- Heat & COP Tab -->
     <string name="heat_title">Apkures grāddienu (HDD) un SCOP laboratorija</string>
@@ -131,6 +178,17 @@
     <string name="heat_field_temp">Vidējā āra temp. (°C)</string>
     <string name="heat_field_elec">Elektrības patēriņš (kWh)</string>
     <string name="heat_field_thermal">Saražotais siltums (kWh_th)</string>
+    <string name="heat_base_sub">Bāze %1$.0f°C</string>
+    <string name="heat_vs_direct_sub">%1$s pret tiešo</string>
+    <string name="heat_chart_actual_cop">● Faktiskais COP</string>
+    <string name="heat_chart_ref_carnot">— Carnot etalons</string>
+    <string name="heat_field_base_temp">HDD bāze (°C)</string>
+    <string name="heat_field_elec_tariff">Elektrība (€/kWh)</string>
+    <string name="heat_field_gas_price">Gāze (€/m³)</string>
+    <string name="heat_field_district">Centrālapkure (€/MWh)</string>
+    <string name="heat_field_gas_eff">Gāzes katla lietd. (%)</string>
+    <string name="heat_field_gas_cal">Gāzes siltumsp. (kWh/m³)</string>
+    <string name="heat_field_demand">Gada siltuma pieprasījums (kWh_th/g.)</string>
 
     <!-- LAN & Settings Tab -->
     <string name="settings_title">LAN Tilts un Privātuma Iestatījumi</string>
@@ -165,4 +223,15 @@
     <string name="settings_loghub_check">Pārbaudīt atjauninājumus ar LogHub</string>
     <string name="settings_loghub_missing">LogHub nav uzstādīts šajā ierīcē.</string>
     <string name="settings_saved_msg">Saglabāts!</string>
+    <string name="settings_lan_url_label">Lokālā LAN adrese (RFC1918 / .local)</string>
+    <string name="settings_lan_ha_token">HA Bearer atslēga (glabāta lokāli)</string>
+    <string name="settings_lan_ok_fmt">LAN OK: %1$s</string>
+    <string name="settings_lan_fail">LAN nolasīšana neizdevās</string>
+    <string name="settings_lan_logged_fmt">Saglabāts %1$.2f kWh skaitītājā %2$s</string>
+    <string name="settings_lan_log_export">Saglabāt eksportu Saules skaitītājā</string>
+    <string name="settings_tariff_vat">PVN (%)</string>
+    <string name="settings_tariff_grid">Tīkls (€/kWh)</string>
+    <string name="settings_tariff_margin">Uzcenojums (€/kWh)</string>
+    <string name="settings_tariff_fixed">Fiksētais (€/mēn)</string>
+    <string name="settings_ledgerlog_detected">Ierīcē atrasts LedgerLog — eksportēto CSV var tieši nosūtīt.</string>
 </resources>

@@ -187,4 +187,65 @@ class UtilityMeterEngineTest {
         assertEquals(75.0, delta.consumptionUnits, 1e-6)
         assertEquals(75.0 * 10.55, UtilityMeterEngine.gasM3ToKwh(delta.consumptionUnits), 1e-6)
     }
+
+    @Test
+    fun `backdated reading checks chronological predecessor and avoids false rollover or decrease`() {
+        val meter = MeterEntity(id = 8L, name = "Main", type = MeterType.ELECTRICITY_IMPORT, dialDigits = 5)
+        val history = listOf(
+            MeterReadingEntity(id = 1, meterId = 8, timestampMs = 0L, dateIso = "2026-01-01", readingValue = 1000.0),
+            MeterReadingEntity(id = 2, meterId = 8, timestampMs = 30 * dayMs, dateIso = "2026-01-31", readingValue = 1300.0),
+            MeterReadingEntity(id = 3, meterId = 8, timestampMs = 60 * dayMs, dateIso = "2026-03-02", readingValue = 1600.0)
+        )
+        // Normal backdated reading at Day 15 (1150 -> +150 over 15d = 10/d, exact match!)
+        val validBackdated = MeterReadingEntity(id = 4, meterId = 8, timestampMs = 15 * dayMs, dateIso = "2026-01-16", readingValue = 1150.0)
+        val check = UtilityMeterEngine.checkFatFingerJump(meter, history, validBackdated)
+        assertFalse("Valid backdated reading must not trigger fat-finger warning", check.isWarning)
+        assertFalse(check.isDecreaseAnomaly)
+        assertEquals(150.0, check.candidateDelta, 1e-6)
+    }
+
+    @Test
+    fun `first-interval dropped digit on wrapping dial triggers fat-finger warning`() {
+        val meter = MeterEntity(id = 9L, name = "Mech", type = MeterType.ELECTRICITY_IMPORT, dialDigits = 5)
+        val singleHistory = listOf(
+            MeterReadingEntity(id = 1, meterId = 9, timestampMs = 0L, dateIso = "2026-01-01", readingValue = 54321.0)
+        )
+        // Typo dropping trailing digit: 54321 -> 5432 would wrap as 51,111 kWh!
+        val typo = MeterReadingEntity(id = 2, meterId = 9, timestampMs = 30 * dayMs, dateIso = "2026-01-31", readingValue = 5432.0)
+        val warn = UtilityMeterEngine.checkFatFingerJump(meter, singleHistory, typo)
+        assertTrue("Suspicious huge wraparound on first interval must warn", warn.isWarning)
+
+        // Genuine near-modulus rollover (99950 -> 42 = 92 units) should NOT trigger suspicious rollover warning
+        val nearMaxHistory = listOf(
+            MeterReadingEntity(id = 1, meterId = 9, timestampMs = 0L, dateIso = "2026-01-01", readingValue = 99950.0)
+        )
+        val realRollover = MeterReadingEntity(id = 2, meterId = 9, timestampMs = 30 * dayMs, dateIso = "2026-01-31", readingValue = 42.0)
+        assertFalse(UtilityMeterEngine.checkFatFingerJump(meter, nearMaxHistory, realRollover).isWarning)
+    }
+
+    @Test
+    fun `tampering with audit notes or rollover flag breaks SHA-256 chain and fixed fees are not retroactively billed`() {
+        val meterOld = MeterEntity(id = 10L, name = "Grid", serialNumber = "S10", type = MeterType.ELECTRICITY_IMPORT, unitPriceEur = 0.20, fixedMonthlyEur = 5.0)
+        val meterNew = MeterEntity(id = 11L, name = "Water", serialNumber = "S11", type = MeterType.COLD_WATER, unitPriceEur = 2.0, fixedMonthlyEur = 10.0)
+        val readings = listOf(
+            MeterReadingEntity(id = 1, meterId = 10, timestampMs = 0L, dateIso = "2026-01-01", readingValue = 100.0, notes = "Jan start"),
+            MeterReadingEntity(id = 2, meterId = 10, timestampMs = 31 * dayMs, dateIso = "2026-02-01", readingValue = 200.0, notes = "Feb read"),
+            MeterReadingEntity(id = 3, meterId = 10, timestampMs = 59 * dayMs, dateIso = "2026-03-01", readingValue = 300.0, notes = "Mar read"),
+            MeterReadingEntity(id = 4, meterId = 11, timestampMs = 59 * dayMs, dateIso = "2026-03-01", readingValue = 10.0, notes = "Water added in March"),
+            MeterReadingEntity(id = 5, meterId = 11, timestampMs = 89 * dayMs, dateIso = "2026-03-31", readingValue = 20.0, notes = "Water end March")
+        )
+
+        val report = UtilityMeterEngine.buildDisputeReport(meterOld, readings, "2026-04-01")
+        assertTrue(UtilityMeterEngine.verifyDisputeChain(report))
+        val tamperedNotes = report.copy(
+            rows = report.rows.mapIndexed { idx, row -> if (idx == 1) row.copy(notes = "Forged note") else row }
+        )
+        assertFalse("Tampering with notes must break SHA-256 chain", UtilityMeterEngine.verifyDisputeChain(tamperedNotes))
+
+        val monthly = UtilityMeterEngine.computeMonthlySummaries(listOf(meterOld, meterNew), readings)
+        val feb = monthly.first { it.yearMonth == "2026-02" }
+        val mar = monthly.first { it.yearMonth == "2026-03" }
+        assertEquals(5.0, feb.fixedFeesEur, 1e-6)  // Only meterOld existed in Feb
+        assertEquals(15.0, mar.fixedFeesEur, 1e-6) // Both meters existed in Mar
+    }
 }

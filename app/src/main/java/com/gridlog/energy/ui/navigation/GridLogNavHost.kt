@@ -100,9 +100,9 @@ fun GridLogRoot(
                         },
                         label = { Text(stringResource(tab.labelRes), fontSize = 10.sp, maxLines = 1) },
                         colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = GridColors.SolarOrange,
-                            selectedTextColor = GridColors.OrangeBright,
-                            indicatorColor = GridColors.SolarOrange.copy(alpha = 0.16f)
+                            selectedIconColor = MaterialTheme.colorScheme.primary,
+                            selectedTextColor = MaterialTheme.colorScheme.primary,
+                            indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
                         )
                     )
                 }

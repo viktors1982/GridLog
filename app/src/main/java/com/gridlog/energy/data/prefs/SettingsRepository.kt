@@ -43,6 +43,7 @@ data class GridLogSettings(
     val solarPeakKwp: Double = 8.0,
     val solarSystemLossPct: Double = 14.0,
     val solarExportFeedInEurPerKwh: Double = 0.068,
+    val solarEstimatedSelfConsPct: Double = 38.0,
     // Heat Pump & HDD defaults
     val hddBaseTempC: Double = 18.0,
     val gasPriceEurPerM3: Double = 0.78,
@@ -80,6 +81,7 @@ class SettingsRepository(private val context: Context) {
         val SOLAR_PEAK_KWP = doublePreferencesKey("solar_peak_kwp")
         val SOLAR_LOSS_PCT = doublePreferencesKey("solar_loss_pct")
         val SOLAR_EXPORT_TARIFF = doublePreferencesKey("solar_export_tariff")
+        val SOLAR_EST_SELF_CONS_PCT = doublePreferencesKey("solar_est_self_cons_pct")
 
         val HDD_BASE_TEMP = doublePreferencesKey("hdd_base_temp")
         val GAS_PRICE_M3 = doublePreferencesKey("gas_price_m3")
@@ -116,6 +118,7 @@ class SettingsRepository(private val context: Context) {
             solarPeakKwp = p[Keys.SOLAR_PEAK_KWP] ?: 8.0,
             solarSystemLossPct = p[Keys.SOLAR_LOSS_PCT] ?: 14.0,
             solarExportFeedInEurPerKwh = p[Keys.SOLAR_EXPORT_TARIFF] ?: 0.068,
+            solarEstimatedSelfConsPct = (p[Keys.SOLAR_EST_SELF_CONS_PCT] ?: 38.0).coerceIn(0.0, 95.0),
             hddBaseTempC = p[Keys.HDD_BASE_TEMP] ?: 18.0,
             gasPriceEurPerM3 = p[Keys.GAS_PRICE_M3] ?: 0.78,
             gasCalorificKwhPerM3 = p[Keys.GAS_CALORIFIC] ?: 10.55,
@@ -191,7 +194,8 @@ class SettingsRepository(private val context: Context) {
         azimuthDeg: Double,
         peakKwp: Double,
         systemLossPct: Double,
-        exportFeedInEurPerKwh: Double
+        exportFeedInEurPerKwh: Double,
+        estimatedSelfConsPct: Double = 38.0
     ) {
         context.gridLogDataStore.edit {
             it[Keys.SOLAR_LAT] = latDeg.coerceIn(-66.0, 66.5)
@@ -201,6 +205,7 @@ class SettingsRepository(private val context: Context) {
             it[Keys.SOLAR_PEAK_KWP] = peakKwp.coerceIn(0.1, 250.0)
             it[Keys.SOLAR_LOSS_PCT] = systemLossPct.coerceIn(0.0, 60.0)
             it[Keys.SOLAR_EXPORT_TARIFF] = exportFeedInEurPerKwh.coerceIn(0.0, 2.0)
+            it[Keys.SOLAR_EST_SELF_CONS_PCT] = estimatedSelfConsPct.coerceIn(0.0, 95.0)
         }
     }
 
